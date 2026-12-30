@@ -1,0 +1,29 @@
+# Signing material
+/keystore/
+**/*.jks
+**/*.keystore
+**/*.p12
+**/*.pfx
+**/.pass
+**/*.pass
+**/*.pem
+**/*.key
+.env
+.env.*
+
+# Build outputs and caches
+/build-cache/
+/release-repo/
+/b[0-9]*/
+/v410/
+/tmp_apk/
+/dist/
+/build/
+/out/
+/.cache/
+*.apk
+*.idsig
+*.dex
+*.class
+__pycache__/
+*.pyc
