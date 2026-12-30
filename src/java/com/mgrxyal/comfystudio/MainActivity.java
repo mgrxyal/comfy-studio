@@ -46,6 +46,20 @@ import java.util.regex.Pattern;
 
 public class MainActivity extends Activity {
     private static final int FILE_CHOOSER_REQ = 1001;
+    private static final String APP_USER_AGENT = "ComfyStudio/4.1.1 (Android; WebView)";
+
+    private String userAgentFor(URL url, String fallback) {
+        String host = url.getHost().toLowerCase(java.util.Locale.US);
+        if (host.contains("pinggy")) return APP_USER_AGENT;
+        String saved = prefs.getString("server_url", "");
+        if (saved != null && !saved.isEmpty()) {
+            try {
+                if (host.equalsIgnoreCase(new URL(saved).getHost())) return APP_USER_AGENT;
+            } catch (Exception ignored) {
+            }
+        }
+        return fallback;
+    }
     private WebView webView;
     private ValueCallback<Uri[]> filePathCallback;
     private SharedPreferences prefs;
@@ -69,6 +83,7 @@ public class MainActivity extends Activity {
         setContentView(webView);
 
         WebSettings ws = webView.getSettings();
+        ws.setUserAgentString(APP_USER_AGENT);
         ws.setJavaScriptEnabled(true);
         ws.setDomStorageEnabled(true);
         ws.setDatabaseEnabled(true);
@@ -308,7 +323,7 @@ public class MainActivity extends Activity {
             conn.setInstanceFollowRedirects(true);
             conn.setConnectTimeout(15000);
             conn.setReadTimeout(30000);
-            conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36");
+            conn.setRequestProperty("User-Agent", userAgentFor(url, "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36"));
             int code = conn.getResponseCode();
             if (code >= 400) {
                 throw new Exception("HTTP " + code);
@@ -444,7 +459,7 @@ public class MainActivity extends Activity {
                 conn.setInstanceFollowRedirects(true);
                 conn.setConnectTimeout(12000);
                 conn.setReadTimeout(20000);
-                conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36");
+                conn.setRequestProperty("User-Agent", userAgentFor(url, "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36"));
                 int code = conn.getResponseCode();
                 if (code >= 400) throw new Exception("HTTP " + code);
                 String ct = conn.getContentType();
@@ -507,7 +522,7 @@ public class MainActivity extends Activity {
                 conn.setInstanceFollowRedirects(true);
                 conn.setConnectTimeout(12000);
                 conn.setReadTimeout(15000);
-                conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36");
+                conn.setRequestProperty("User-Agent", userAgentFor(url, "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36"));
                 int code = conn.getResponseCode();
                 if (code >= 400) throw new Exception("HTTP " + code);
                 String ct = conn.getContentType();
@@ -611,7 +626,7 @@ public class MainActivity extends Activity {
                 conn.setReadTimeout(180000);
                 String m = (method == null || method.trim().isEmpty()) ? "GET" : method.trim().toUpperCase();
                 conn.setRequestMethod(m);
-                conn.setRequestProperty("User-Agent", "ComfyStudio/2.0 (Android)");
+                conn.setRequestProperty("User-Agent", APP_USER_AGENT);
                 conn.setRequestProperty("Accept", "application/json, */*");
                 if (headersJson != null && headersJson.trim().startsWith("{")) {
                     JSONObject h = new JSONObject(headersJson);
@@ -691,8 +706,8 @@ public class MainActivity extends Activity {
                 res.put("packageName", getPackageName());
             } catch (Exception e) {
                 try {
-                    res.put("versionCode", 9);
-                    res.put("versionName", "4.1.0");
+                    res.put("versionCode", 10);
+                    res.put("versionName", "4.1.1");
                     res.put("packageName", "com.mgrxyal.comfystudio");
                 } catch (Exception ignored) {}
             }
@@ -736,7 +751,7 @@ public class MainActivity extends Activity {
                         conn.setInstanceFollowRedirects(true);
                         conn.setConnectTimeout(20000);
                         conn.setReadTimeout(60000);
-                        conn.setRequestProperty("User-Agent", "ComfyStudio/2.0 (Android)");
+                        conn.setRequestProperty("User-Agent", APP_USER_AGENT);
                         conn.setRequestProperty("Accept", "application/octet-stream, application/vnd.android.package-archive, */*");
                         int code = conn.getResponseCode();
                         if (code >= 400) throw new Exception("HTTP " + code);
