@@ -804,3 +804,142 @@ async def comfy_studio_lipsync(request):
         "is_video": True,
         "url": "/view?filename=" + out_name + "&subfolder=comfy_studio_post&type=output",
     })
+
+
+def _download_model_file(url, dest_path, timeout=1800):
+    import shutil
+    os.makedirs(os.path.dirname(dest_path), exist_ok=True)
+    if os.path.exists(dest_path) and os.path.getsize(dest_path) > 50_000_000:
+        return False
+    part = dest_path + ".part"
+    if shutil.which("aria2c"):
+        cmd = [
+            "aria2c", "-x", "8", "-s", "8", "-k", "4M", "-c",
+            "--file-allocation=none", "--console-log-level=warn",
+            "-d", os.path.dirname(dest_path), "-o", os.path.basename(part), url
+        ]
+        p = _run(cmd, timeout=timeout)
+        if p.returncode == 0 and os.path.exists(part) and os.path.getsize(part) > 50_000_000:
+            os.replace(part, dest_path)
+            return True
+    p2 = _run(["curl", "-fSL", "-C", "-", "--retry", "3", "-o", part, url], timeout=timeout)
+    if p2.returncode == 0 and os.path.exists(part) and os.path.getsize(part) > 50_000_000:
+        os.replace(part, dest_path)
+        return True
+    err = (p2.stderr or p2.stdout or "download failed")[-300:]
+    raise RuntimeError("Model download failed for %s: %s" % (os.path.basename(dest_path), err))
+
+
+def _select_best_refs(filenames, max_refs=4):
+    valid = []
+    for fn in filenames:
+        clean = os.path.basename(str(fn or "").strip())
+        if not clean:
+            continue
+        p = _resolve_media(clean, "", "input")
+        if p and os.path.exists(p):
+            valid.append((clean, p))
+    if len(valid) <= max_refs:
+        return [c for c, _ in valid]
+    try:
+        from PIL import Image
+        import numpy as np
+        scored = []
+        for clean, p in valid:
+            with Image.open(p) as im:
+                rgb = im.convert("RGB")
+                w, h = rgb.size
+                small = rgb.resize((256, 256))
+                arr = np.asarray(small, dtype=np.float32)
+                gray = 0.299 * arr[:, :, 0] + 0.587 * arr[:, :, 1] + 0.114 * arr[:, :, 2]
+                gx = np.diff(gray, axis=1)
+                gy = np.diff(gray, axis=0)
+                sharp = float(np.var(gx) + np.var(gy))
+                res_score = min(w, h) / 1024.0
+                hists = [np.histogram(arr[:, :, ch], bins=16, range=(0, 256))[0].astype(np.float32) for ch in range(3)]
+                vec = np.concatenate(hists)
+                norm = float(np.linalg.norm(vec)) or 1.0
+                vec = vec / norm
+                scored.append({"name": clean, "sharp": sharp, "res": res_score, "vec": vec})
+        max_sharp = max(s["sharp"] for s in scored) or 1.0
+        for s in scored:
+            s["q"] = 0.7 * (s["sharp"] / max_sharp) + 0.3 * min(1.0, s["res"])
+        scored.sort(key=lambda x: x["q"], reverse=True)
+        picked = [scored[0]]
+        pool = scored[1:]
+        while len(picked) < max_refs and pool:
+            best_idx = 0
+            best_val = -1.0
+            for idx, cand in enumerate(pool):
+                max_sim = max(float(np.dot(cand["vec"], pk["vec"])) for pk in picked)
+                val = 0.55 * cand["q"] + 0.45 * (1.0 - max_sim)
+                if val > best_val:
+                    best_val = val
+                    best_idx = idx
+            picked.append(pool.pop(best_idx))
+        return [pk["name"] for pk in picked]
+    except Exception:
+        return [c for c, _ in valid[:max_refs]]
+
+
+@PromptServer.instance.routes.post("/comfy_studio/prepare_multi_ref")
+async def comfy_studio_prepare_multi_ref(request):
+    import shutil
+    try:
+        data = await request.json()
+    except Exception:
+        data = {}
+    filenames = data.get("filenames") or []
+    try:
+        max_refs = max(2, min(4, int(data.get("max_refs") or 4)))
+    except Exception:
+        max_refs = 4
+    if not isinstance(filenames, list) or len(filenames) < 2:
+        return web.json_response({"ok": False, "error": "Provide at least 2 reference images"}, status=400)
+
+    selected = _select_best_refs(filenames, max_refs=max_refs)
+    if len(selected) < 2:
+        return web.json_response({"ok": False, "error": "Fewer than 2 uploaded reference images found on Colab"}, status=404)
+
+    diff_dir = os.path.join(ROOT, "models", "diffusion_models")
+    vae_dir = os.path.join(ROOT, "models", "vae")
+    clip_dir = os.path.join(ROOT, "models", "text_encoders")
+    free_gb = shutil.disk_usage("/content").free / (1024.0 ** 3)
+
+    p14 = "Phantom-Wan-14B_fp8_e4m3fn.safetensors"
+    p14_url = "https://huggingface.co/Kijai/WanVideo_comfy/resolve/main/Phantom-Wan-14B_fp8_e4m3fn.safetensors"
+    p13 = "Phantom-Wan-1_3B_fp16.safetensors"
+    p13_url = "https://huggingface.co/Kijai/WanVideo_comfy/resolve/main/Phantom-Wan-1_3B_fp16.safetensors"
+
+    downloaded = False
+    try:
+        if os.path.exists(os.path.join(diff_dir, p14)) and os.path.getsize(os.path.join(diff_dir, p14)) > 1_000_000_000:
+            chosen_unet = p14
+        elif free_gb >= 18.0:
+            downloaded = _download_model_file(p14_url, os.path.join(diff_dir, p14))
+            chosen_unet = p14
+        elif os.path.exists(os.path.join(diff_dir, p13)) and os.path.getsize(os.path.join(diff_dir, p13)) > 1_000_000_000:
+            chosen_unet = p13
+        elif free_gb >= 5.0:
+            downloaded = _download_model_file(p13_url, os.path.join(diff_dir, p13))
+            chosen_unet = p13
+        else:
+            return web.json_response({"ok": False, "error": "Low disk space on Colab (%.1f GB free; need >=5 GB for Phantom multi-ref)" % free_gb}, status=507)
+
+        vae_path = os.path.join(vae_dir, "wan_2.1_vae.safetensors")
+        if not (os.path.exists(vae_path) and os.path.getsize(vae_path) > 50_000_000):
+            _download_model_file("https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/vae/wan_2.1_vae.safetensors", vae_path)
+        clip_path = os.path.join(clip_dir, "umt5_xxl_fp8_e4m3fn_scaled.safetensors")
+        if not (os.path.exists(clip_path) and os.path.getsize(clip_path) > 50_000_000):
+            _download_model_file("https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors", clip_path)
+    except Exception as e:
+        return web.json_response({"ok": False, "error": str(e)}, status=500)
+
+    return web.json_response({
+        "ok": True,
+        "selected": selected,
+        "total_received": len(filenames),
+        "unet": chosen_unet,
+        "free_gb": round(free_gb, 1),
+        "downloaded": downloaded,
+    })

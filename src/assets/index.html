@@ -211,9 +211,10 @@
           <button id="btnPickRefPhoto" class="btn-sm">📷 Photo</button>
           <button id="btnPickRefVideo" class="btn-sm btn-primary">🎬 Video</button>
           <button id="btnClearRef" class="btn-sm btn-danger hidden">✕</button>
-          <input id="refPhotoInput" type="file" accept="image/*" class="hidden" />
+          <input id="refPhotoInput" type="file" accept="image/*" multiple class="hidden" />
           <input id="refVideoInput" type="file" accept="video/*" class="hidden" />
         </div>
+        <div id="refMultiStrip" class="hidden" style="display:flex;gap:6px;flex-wrap:wrap;margin:-2px 0 8px 0;"></div>
         <div id="refVideoPill" class="ref-video-pill hidden">
           <video id="refVideoPreview" muted playsinline></video>
           <span id="refVideoPillLabel" class="grow">Driving video attached</span>
@@ -765,7 +766,7 @@
       <div class="card" id="updatesCard">
         <div class="card-title">
           <span>App Updates</span>
-          <span id="appVersionLabel" class="badge">v4.2.1 (build 12)</span>
+          <span id="appVersionLabel" class="badge">v4.3.0 (build 13)</span>
         </div>
         <div class="mb-8">
           <label for="updateFeedInput">Update Feed URL (GitHub Releases API or update.json)</label>
