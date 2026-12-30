@@ -838,7 +838,7 @@
             prompt: styled.prompt,
             negPrompt: styled.negPrompt,
             width, height, frames, fps, steps, cfg,
-            denoise: nextRef ? denoise : 1.0,
+            denoise: 1.0,
             seed: seed + i,
             refDataUrl: nextRef,
             progressLabel: "Chaining Segment " + (i + 1) + " / " + segments,
@@ -933,7 +933,7 @@
       if (b && b.getAppVersionInfo) {
         try { return JSON.parse(b.getAppVersionInfo()); } catch (e) {}
       }
-      return { versionCode: 10, versionName: "4.1.1", packageName: "com.mgrxyal.comfystudio" };
+      return { versionCode: 11, versionName: "4.2.0", packageName: "com.mgrxyal.comfystudio" };
     }
 
     function showVersion() {
@@ -1273,6 +1273,16 @@
         const data = await res.json();
         if (!data || !data.ok) return false;
         grabbedVideoUrl = absUrl(data.video_url);
+        window.__csLastGrabbedVideo = {
+          video_url: grabbedVideoUrl,
+          input_filename: data.input_filename || "",
+          filename: data.filename || "",
+          subfolder: data.subfolder || "",
+          width: data.width || 0,
+          height: data.height || 0,
+          duration: data.duration || 0,
+          title: data.title || ""
+        };
         grabbedLocalFile = null;
         if (grabbedVideoUrl) {
           $("refVideoPlayer").src = grabbedVideoUrl;

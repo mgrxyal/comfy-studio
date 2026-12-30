@@ -46,11 +46,11 @@ import java.util.regex.Pattern;
 
 public class MainActivity extends Activity {
     private static final int FILE_CHOOSER_REQ = 1001;
-    private static final String APP_USER_AGENT = "ComfyStudio/4.1.1 (Android; WebView)";
+    private static final String APP_USER_AGENT = "ComfyStudio/4.2.0 (Android; WebView)";
 
     private String userAgentFor(URL url, String fallback) {
         String host = url.getHost().toLowerCase(java.util.Locale.US);
-        if (host.contains("pinggy")) return APP_USER_AGENT;
+        if (host.contains("pinggy") || host.contains("ntfy.sh")) return APP_USER_AGENT;
         String saved = prefs.getString("server_url", "");
         if (saved != null && !saved.isEmpty()) {
             try {
@@ -65,6 +65,7 @@ public class MainActivity extends Activity {
     private SharedPreferences prefs;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private String pendingDeepLinkUrl = null;
+    private String pendingDeepLinkRelay = null;
     private boolean pageLoaded = false;
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -188,10 +189,14 @@ public class MainActivity extends Activity {
     private void handleDeepLinkUri(Uri uri) {
         if (uri == null) return;
         String targetUrl = uri.getQueryParameter("url");
+        String relayTopic = uri.getQueryParameter("relay");
         if (targetUrl != null && !targetUrl.trim().isEmpty()) {
             pendingDeepLinkUrl = targetUrl.trim();
+            pendingDeepLinkRelay = (relayTopic != null && !relayTopic.trim().isEmpty()) ? relayTopic.trim() : "";
             if (prefs != null) {
-                prefs.edit().putString("server_url", pendingDeepLinkUrl).apply();
+                SharedPreferences.Editor ed = prefs.edit().putString("server_url", pendingDeepLinkUrl);
+                if (!pendingDeepLinkRelay.isEmpty()) ed.putString("relay_topic", pendingDeepLinkRelay);
+                ed.apply();
             }
             dispatchPendingDeepLink();
         }
@@ -200,10 +205,12 @@ public class MainActivity extends Activity {
     private void dispatchPendingDeepLink() {
         if (pendingDeepLinkUrl == null || webView == null || !pageLoaded) return;
         final String u = pendingDeepLinkUrl;
+        final String r = pendingDeepLinkRelay != null ? pendingDeepLinkRelay : "";
         pendingDeepLinkUrl = null;
+        pendingDeepLinkRelay = null;
         mainHandler.postDelayed(() -> {
             if (webView != null) {
-                webView.evaluateJavascript("if(window.onDeepLinkConnect){window.onDeepLinkConnect(" + JSONObject.quote(u) + ");}", null);
+                webView.evaluateJavascript("if(window.onDeepLinkConnect){window.onDeepLinkConnect(" + JSONObject.quote(u) + "," + JSONObject.quote(r) + ");}", null);
             }
         }, 300);
     }
@@ -706,8 +713,8 @@ public class MainActivity extends Activity {
                 res.put("packageName", getPackageName());
             } catch (Exception e) {
                 try {
-                    res.put("versionCode", 10);
-                    res.put("versionName", "4.1.1");
+                    res.put("versionCode", 11);
+                    res.put("versionName", "4.2.0");
                     res.put("packageName", "com.mgrxyal.comfystudio");
                 } catch (Exception ignored) {}
             }

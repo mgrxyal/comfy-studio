@@ -4,16 +4,18 @@
 
   const WAN_ANIMATE_MODEL = {
     id: "wan_animate_2_14b",
-    name: "Wan-Animate-2 14B (Video-to-Video / Motion Transfer)",
+    name: "Wan-Animate 14B (Video-to-Video / Motion Transfer)",
     type: "video",
     loader: "UNETLoader",
-    unet: "wan2.2_animate_14B_fp8_e4m3fn_scaled_KJ.safetensors",
+    unet: "Wan2_2-Animate-14B_fp8_e4m3fn_scaled_KJ.safetensors",
     clip: "umt5_xxl_fp8_e4m3fn_scaled.safetensors",
     clipType: "wan",
-    vae: "wan2.2_vae.safetensors",
-    defaultSteps: 20,
-    defaultCfg: 5.0,
-    defaultSampler: "uni_pc",
+    vae: "wan_2.1_vae.safetensors",
+    clipVision: "clip_vision_h.safetensors",
+    fastLora: "lightx2v_I2V_14B_480p_cfg_step_distill_rank64_bf16.safetensors",
+    defaultSteps: 6,
+    defaultCfg: 1.0,
+    defaultSampler: "euler",
     defaultScheduler: "simple",
     builtin: true
   };
@@ -55,6 +57,9 @@
       draftDataUrl: null,
       drivingVideoName: null,
       drivingVideoUrl: null,
+      drivingVideoFile: null,
+      drivingVideoServerName: null,
+      drivingVideoMeta: null,
       abCount: 1,
       undoPrompt: "",
       scenes: loadJson("cs_storyboard_scenes", [
@@ -67,7 +72,8 @@
     };
 
     // ---------- 1. Deep Link Auto-Connect ----------
-    window.onDeepLinkConnect = function (url) {
+    window.onDeepLinkConnect = function (url, relay) {
+      if (relay && cs.setRelayTopic) cs.setRelayTopic(relay);
       if (!url) return;
       const cleaned = cleanUrl(url);
       if (!cleaned) return;
@@ -75,6 +81,16 @@
       toast("Connected via 1-Tap Link!");
       const btn = $("btnTestConn");
       if (btn) btn.click();
+    };
+    window.__csHasEndFrame = function () { return !!v3.endFrameDataUrl; };
+    cs.getDrivingVideoState = function () {
+      return {
+        name: v3.drivingVideoName,
+        url: v3.drivingVideoUrl,
+        file: v3.drivingVideoFile,
+        serverName: v3.drivingVideoServerName,
+        meta: v3.drivingVideoMeta
+      };
     };
 
     // ---------- 2. Inject Wan-Animate-2 14B into Model Selector ----------
@@ -506,10 +522,10 @@
         const height = cs.snap16(parseInt($("heightInput").value, 10) || 480);
         const fps = parseInt($("fpsSelect").value, 10) || 24;
         const secs = Math.min(5, parseFloat($("durationInput").value) || 3);
-        const frames = 4 * Math.max(1, Math.round((secs * fps) / 4)) + 1;
+        const frames = Math.min(121, 4 * Math.max(1, Math.round((secs * fps) / 4)) + 1);
         const steps = parseInt($("stepsInput").value, 10) || 20;
         const cfg = parseFloat($("cfgInput").value) || 3.5;
-        const denoise = parseFloat($("denoiseInput").value) || 1.0;
+        const denoise = model.type === "video" ? 1.0 : (parseFloat($("denoiseInput").value) || 1.0);
 
         for (let i = 0; i < count; i++) {
           if (state.abortPoll) break;
@@ -728,7 +744,7 @@
           let uploadedRefName = null;
           if (refToUse) uploadedRefName = await cs.uploadRefImageToComfy(baseUrl, refToUse);
 
-          const frames = 4 * Math.max(1, Math.round(((sc.duration || 5) * fps) / 4)) + 1;
+          const frames = Math.min(121, 4 * Math.max(1, Math.round(((sc.duration || 5) * fps) / 4)) + 1);
           const wf = cs.buildWorkflow({
             model: videoModel,
             prompt: styled.prompt,
@@ -886,23 +902,34 @@
       updateWanAnimateVisibility();
       updateAssembledPreview();
     });
-    $("btnCopyWanAnimateCmd").addEventListener("click", () => copyText(WAN_ANIMATE_DL_CMD, "Wan-Animate-2 Colab Download"));
+    if ($("btnCopyWanAnimateCmd")) {
+      $("btnCopyWanAnimateCmd").addEventListener("click", () => copyText(WAN_ANIMATE_DL_CMD, "Wan-Animate Colab Download"));
+    }
     $("btnPickDrivingVideo").addEventListener("click", () => $("drivingVideoInput").click());
     $("drivingVideoInput").addEventListener("change", (e) => {
       const f = e.target.files && e.target.files[0];
       if (!f) return;
       v3.drivingVideoName = f.name;
       v3.drivingVideoUrl = URL.createObjectURL(f);
+      v3.drivingVideoFile = f;
+      v3.drivingVideoServerName = null;
+      v3.drivingVideoMeta = null;
       $("drivingVideoLabel").textContent = "Driving Video: " + f.name;
       $("btnClearDrivingVideo").classList.remove("hidden");
       updateAssembledPreview();
+      toast("Driving video selected: " + f.name);
     });
     $("btnPullDrivingVideo").addEventListener("click", () => {
-      const src = $("refVideoPlayer") && ($("refVideoPlayer").currentSrc || $("refVideoPlayer").src);
-      if (!src) { toast("Load or grab a video in Video Ref tab first"); return; }
-      v3.drivingVideoName = "Video Ref Clip";
+      const g = window.__csLastGrabbedVideo || null;
+      const vid = $("refVideoPlayer");
+      const src = (g && g.video_url) || (vid && (vid.currentSrc || vid.src));
+      if (!src) { toast("Grab a video in Video Ref first"); return; }
+      v3.drivingVideoName = (g && g.title) ? g.title : "Video Ref Clip";
       v3.drivingVideoUrl = src;
-      $("drivingVideoLabel").textContent = "Driving Video: Pulled from Video Ref";
+      v3.drivingVideoFile = null;
+      v3.drivingVideoServerName = (g && g.input_filename) ? g.input_filename : null;
+      v3.drivingVideoMeta = g ? { width: g.width || 0, height: g.height || 0, duration: g.duration || 0 } : null;
+      $("drivingVideoLabel").textContent = "Driving Video: " + v3.drivingVideoName + (v3.drivingVideoServerName ? " (ready on Colab)" : "");
       $("btnClearDrivingVideo").classList.remove("hidden");
       updateAssembledPreview();
       toast("Driving video pulled from Video Ref!");
@@ -910,6 +937,9 @@
     $("btnClearDrivingVideo").addEventListener("click", () => {
       v3.drivingVideoName = null;
       v3.drivingVideoUrl = null;
+      v3.drivingVideoFile = null;
+      v3.drivingVideoServerName = null;
+      v3.drivingVideoMeta = null;
       $("drivingVideoLabel").textContent = "Pick a Driving Reference Video below or pull from Video Ref";
       $("btnClearDrivingVideo").classList.add("hidden");
       updateAssembledPreview();

@@ -102,14 +102,103 @@ async def comfy_studio_grab_url(request):
                 "url": "/view?filename=" + fname + "&type=input",
             })
 
+    # Place a copy/hardlink in ComfyUI input/ so LoadVideo can use it directly without re-uploading
+    import shutil
+    drive_ext = os.path.splitext(video_name)[1] or ".mp4"
+    input_video_name = "cs_drive_" + token + drive_ext
+    input_video_path = os.path.join(IN_DIR, input_video_name)
+    try:
+        if os.path.exists(input_video_path):
+            os.remove(input_video_path)
+        os.link(video_path, input_video_path)
+    except Exception:
+        try:
+            shutil.copy2(video_path, input_video_path)
+        except Exception:
+            input_video_name = ""
+
+    vw, vh = 0, 0
+    vprobe = _run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=s=x:p=0", video_path], timeout=30)
+    try:
+        parts = (vprobe.stdout or "").strip().splitlines()[0].split("x")
+        if len(parts) == 2:
+            vw, vh = int(parts[0]), int(parts[1])
+    except Exception:
+        pass
+
     return web.json_response({
         "ok": True,
         "title": title,
         "video_url": "/view?filename=" + video_name + "&subfolder=comfy_studio_refs&type=output",
         "filename": video_name,
         "subfolder": "comfy_studio_refs",
+        "input_filename": input_video_name,
+        "width": vw,
+        "height": vh,
+        "duration": duration,
         "frames": frames,
     })
+
+
+@PromptServer.instance.routes.post("/comfy_studio/upload_video")
+async def comfy_studio_upload_video(request):
+    import shutil
+    os.makedirs(IN_DIR, exist_ok=True)
+    token = uuid.uuid4().hex[:10]
+    ctype = (request.content_type or "").lower()
+    out_name = ""
+    out_path = ""
+    if "multipart/" in ctype:
+        reader = await request.multipart()
+        while True:
+            part = await reader.next()
+            if part is None:
+                break
+            if part.name in ("video", "file", "image"):
+                orig = os.path.basename(part.filename or "driving.mp4")
+                ext = os.path.splitext(orig)[1] or ".mp4"
+                out_name = "cs_drive_" + token + ext
+                out_path = os.path.join(IN_DIR, out_name)
+                with open(out_path, "wb") as f:
+                    while True:
+                        chunk = await part.read_chunk(1024 * 1024)
+                        if not chunk:
+                            break
+                        f.write(chunk)
+                break
+    else:
+        try:
+            data = await request.json()
+        except Exception:
+            data = {}
+        src = _resolve_media(data.get("filename"), data.get("subfolder", ""), data.get("type", "output"))
+        if not src:
+            return web.json_response({"ok": False, "error": "Source video not found"}, status=404)
+        ext = os.path.splitext(src)[1] or ".mp4"
+        out_name = "cs_drive_" + token + ext
+        out_path = os.path.join(IN_DIR, out_name)
+        try:
+            os.link(src, out_path)
+        except Exception:
+            shutil.copy2(src, out_path)
+
+    if not out_path or not os.path.exists(out_path) or os.path.getsize(out_path) == 0:
+        return web.json_response({"ok": False, "error": "No video received"}, status=400)
+
+    vw, vh, dur = 0, 0, 0.0
+    p1 = _run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=s=x:p=0", out_path], timeout=30)
+    try:
+        parts = (p1.stdout or "").strip().splitlines()[0].split("x")
+        if len(parts) == 2:
+            vw, vh = int(parts[0]), int(parts[1])
+    except Exception:
+        pass
+    p2 = _run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", out_path], timeout=30)
+    try:
+        dur = float((p2.stdout or "0").strip())
+    except Exception:
+        pass
+    return web.json_response({"ok": True, "name": out_name, "width": vw, "height": vh, "duration": dur})
 
 
 @PromptServer.instance.routes.post("/comfy_studio/stitch")
