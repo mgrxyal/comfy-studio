@@ -541,6 +541,9 @@ async def comfy_studio_enhance_prompt(request):
         enhanced = await asyncio.wait_for(loop.run_in_executor(None, _cs_enhancer_generate, prompt, is_video), timeout=60.0)
         if not enhanced:
             return web.json_response({"ok": False, "enhanced": prompt, "error": "Empty enhancer output"})
+        import re as _cs_re
+        if _cs_re.match(r"^\W*(i\s*(can.?t|cannot|won.?t|am unable|'m unable|'m sorry|am sorry)|sorry|i apologi[sz]e|as an ai)", enhanced, _cs_re.I):
+            return web.json_response({"ok": False, "enhanced": prompt, "error": "Enhancer declined this prompt; your prompt was left unchanged"})
         return web.json_response({"ok": True, "enhanced": enhanced, "model": _CS_ENH_MID})
     except asyncio.TimeoutError:
         return web.json_response({"ok": False, "enhanced": prompt, "error": "Enhancer timed out"})
