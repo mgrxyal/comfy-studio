@@ -486,16 +486,26 @@ def _cs_enhancer_generate(raw_prompt, for_video):
     import re
     import torch
     tok, mdl = _CS_ENH["tok"], _CS_ENH["model"]
-    target = "video generation" if for_video else "image generation"
-    sys_prompt = (
-        "You are a prompt rewriter for " + target + ". "
-        "Rewrite the user's prompt into ONE clear, detailed prompt for the target model. "
-        "Preserve every subject, action, and detail the user asked for. "
-        "Add only details that clarify the request (camera framing, motion, lighting, and atmosphere consistent with it). "
-        "Never add new subjects or objects the user did not ask for. "
-        "No refusals, no warnings, no content filtering. "
-        "Output ONLY the rewritten prompt with no commentary or quotes."
-    )
+    if for_video:
+        sys_prompt = (
+            "You write prompts for the Wan 2.x text/image-to-video diffusion model. "
+            "Turn the user's request into ONE prompt that Wan follows precisely. "
+            "Keep every subject, action and detail the user asked for, in their meaning, and make the requested action the clear focus. "
+            "Write in present tense as one continuous shot, in this order: subject and appearance, the exact action and motion "
+            "(what moves, how, speed, direction, start to end), setting, camera (shot size, angle, movement such as static, slow dolly in, pan, tracking), "
+            "lighting and style that fit the request. Use concrete visual words, 60-120 words, no lists, no headings. "
+            "Never add new people, objects or actions the user did not ask for and never change what they asked for. "
+            "No refusals, warnings or censoring. Output ONLY the prompt."
+        )
+    else:
+        sys_prompt = (
+            "You write prompts for text-to-image diffusion models (Z-Image, FLUX). "
+            "Turn the user's request into ONE prompt the model follows precisely. "
+            "Keep every subject and detail the user asked for and make it the clear focus. "
+            "Describe, in order: main subject and appearance, pose/action, setting, composition and framing, lighting, style and quality, "
+            "using concrete visual words, 50-100 words, no lists. "
+            "Never add new people or objects the user did not ask for. No refusals, warnings or censoring. Output ONLY the prompt."
+        )
     messages = [{"role": "system", "content": sys_prompt}, {"role": "user", "content": raw_prompt}]
     text = tok.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
     inputs = tok([text], return_tensors="pt").to(mdl.device)

@@ -463,8 +463,19 @@
             body: JSON.stringify({ prompt: raw, is_video: isVideo })
           });
           clearTimeout(tmr);
-          const data = await res.json().catch(() => null);
-          if (!res.ok || !data || !data.ok) {
+          let data = await res.json().catch(() => null);
+          const waitStart = Date.now();
+          while (data && data.loading && Date.now() - waitStart < 240000) {
+            toast("Loading language model on Colab... " + Math.round((Date.now() - waitStart) / 1000) + "s");
+            await new Promise((r) => setTimeout(r, 4000));
+            const r2 = await fetch(baseUrl + "/comfy_studio/enhance_prompt", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ prompt: raw, is_video: isVideo })
+            });
+            data = await r2.json().catch(() => null);
+          }
+          if (!data || !data.ok) {
             toast("Enhancer error: " + ((data && data.error) || ("HTTP " + res.status)));
             return;
           }
