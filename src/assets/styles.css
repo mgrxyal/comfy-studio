@@ -1046,3 +1046,21 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
   background: #05070d;
   border: 1px solid var(--border);
 }
+
+/* v4.1 setup countdown banner */
+.cs-setup-banner {
+  margin: 10px 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--surface2, #1e293b);
+  border: 1px solid #f59e0b;
+  color: var(--text, #e2e8f0);
+}
+.cs-setup-banner.hidden { display: none; }
+.cs-setup-title { font-weight: 800; font-size: 15px; }
+.cs-setup-title span { color: #fbbf24; }
+.cs-setup-stage { margin-top: 4px; font-size: 13px; }
+.cs-setup-bar { margin-top: 8px; height: 8px; border-radius: 999px; background: rgba(255,255,255,0.12); overflow: hidden; }
+.cs-setup-bar > div { height: 100%; width: 0; background: linear-gradient(90deg, #f59e0b, #10b981); transition: width 0.4s; }
+.cs-setup-meta { display: flex; justify-content: space-between; margin-top: 6px; font-size: 12px; opacity: 0.85; }
+.cs-setup-msg { margin-top: 4px; font-size: 12px; opacity: 0.7; word-break: break-word; }

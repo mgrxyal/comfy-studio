@@ -691,8 +691,8 @@ public class MainActivity extends Activity {
                 res.put("packageName", getPackageName());
             } catch (Exception e) {
                 try {
-                    res.put("versionCode", 8);
-                    res.put("versionName", "4.0.1");
+                    res.put("versionCode", 9);
+                    res.put("versionName", "4.1.0");
                     res.put("packageName", "com.mgrxyal.comfystudio");
                 } catch (Exception ignored) {}
             }
