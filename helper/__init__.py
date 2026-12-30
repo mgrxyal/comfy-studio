@@ -272,8 +272,63 @@ async def comfy_studio_postprocess(request):
     is_video = lower.endswith((".mp4", ".webm", ".mov", ".mkv", ".gif"))
 
     if op == "upscale":
+        import shutil
         scale = int(data.get("scale") or 2)
         scale = 4 if scale >= 4 else 2
+        if await _comfy_has_node("SeedVR2Conditioning"):
+            try:
+                diff_dir = os.path.join(ROOT, "models", "diffusion_models")
+                vae_dir = os.path.join(ROOT, "models", "vae")
+                free_gb = shutil.disk_usage("/content").free / (1024.0 ** 3)
+                m7 = "seedvr2_7b_fp8_e4m3fn.safetensors"
+                m3 = "seedvr2_3b_fp8_e4m3fn.safetensors"
+                mv = "seedvr2_ema_vae_fp16.safetensors"
+                if os.path.exists(os.path.join(diff_dir, m7)) and os.path.getsize(os.path.join(diff_dir, m7)) > 1_000_000_000:
+                    chosen_sr = m7
+                elif free_gb >= 11.0:
+                    _download_model_file("https://huggingface.co/Comfy-Org/SeedVR2/resolve/main/diffusion_models/" + m7, os.path.join(diff_dir, m7))
+                    chosen_sr = m7
+                elif os.path.exists(os.path.join(diff_dir, m3)) and os.path.getsize(os.path.join(diff_dir, m3)) > 1_000_000_000:
+                    chosen_sr = m3
+                elif free_gb >= 5.0:
+                    _download_model_file("https://huggingface.co/Comfy-Org/SeedVR2/resolve/main/diffusion_models/" + m3, os.path.join(diff_dir, m3))
+                    chosen_sr = m3
+                else:
+                    chosen_sr = None
+                if chosen_sr:
+                    _download_model_file("https://huggingface.co/Comfy-Org/SeedVR2/resolve/main/vae/" + mv, os.path.join(vae_dir, mv))
+                    in_name = _stage_to_input(src, "cs_sr_")
+                    sw, sh, sfps = _probe_media_dims(src)
+                    sw, sh = sw or 1024, sh or 1024
+                    max_long = 1920 if is_video else 3840
+                    max_short = 1080 if is_video else 2160
+                    tw, th = sw * scale, sh * scale
+                    lim = min(max_long / max(tw, th), max_short / min(tw, th), 1.0)
+                    tw = max(256, int(round((tw * lim) / 16.0)) * 16)
+                    th = max(256, int(round((th * lim) / 16.0)) * 16)
+                    wf = {
+                        "1": {"class_type": "UNETLoader", "inputs": {"unet_name": chosen_sr, "weight_dtype": "default"}},
+                        "2": {"class_type": "VAELoader", "inputs": {"vae_name": mv}},
+                        "4": {"class_type": "ImageScale", "inputs": {"image": ["3", 0], "upscale_method": "lanczos", "width": tw, "height": th, "crop": "disabled"}},
+                        "5": {"class_type": "SeedVR2Preprocess", "inputs": {"resized_images": ["4", 0]}},
+                        "6": {"class_type": "VAEEncode", "inputs": {"pixels": ["5", 0], "vae": ["2", 0]}},
+                        "7": {"class_type": "SeedVR2Conditioning", "inputs": {"model": ["1", 0], "vae_conditioning": ["6", 0]}},
+                        "8": {"class_type": "KSampler", "inputs": {"model": ["1", 0], "positive": ["7", 0], "negative": ["7", 1], "latent_image": ["6", 0], "seed": int(uuid.uuid4().int % 2147483647), "steps": 1, "cfg": 1.0, "sampler_name": "euler", "scheduler": "simple", "denoise": 1.0}},
+                        "9": {"class_type": "VAEDecode", "inputs": {"samples": ["8", 0], "vae": ["2", 0]}},
+                        "10": {"class_type": "SeedVR2PostProcessing", "inputs": {"images": ["9", 0], "original_resized_images": ["4", 0], "color_correction_method": "lab"}},
+                    }
+                    if is_video:
+                        wf["30"] = {"class_type": "LoadVideo", "inputs": {"file": in_name}}
+                        wf["3"] = {"class_type": "GetVideoComponents", "inputs": {"video": ["30", 0]}}
+                        wf["11"] = {"class_type": "CreateVideo", "inputs": {"images": ["10", 0], "fps": max(8, int(round(sfps or 24))), "audio": ["3", 1]}}
+                        wf["12"] = {"class_type": "SaveVideo", "inputs": {"video": ["11", 0], "filename_prefix": "CS_SeedVR2_" + token, "format": "auto", "codec": "auto"}}
+                    else:
+                        wf["3"] = {"class_type": "LoadImage", "inputs": {"image": in_name}}
+                        wf["12"] = {"class_type": "SaveImage", "inputs": {"images": ["10", 0], "filename_prefix": "CS_SeedVR2_" + token}}
+                    _, fn, sub, tp = await _run_comfy_workflow(wf, timeout=540)
+                    return web.json_response({"ok": True, "op": op, "engine": chosen_sr, "filename": fn, "subfolder": sub, "type": tp, "is_video": is_video, "url": "/view?filename=" + fn + ("&subfolder=" + sub if sub else "") + "&type=" + tp})
+            except Exception as _sr_err:
+                print("[ComfyStudio] SeedVR2 fallback to ffmpeg:", _sr_err, flush=True)
         vf = "scale=iw*%d:ih*%d:flags=lanczos,unsharp=5:5:0.8:3:3:0.4" % (scale, scale)
         if is_video:
             out_name = "CS_Upscale%dx_%s.mp4" % (scale, token)
@@ -287,12 +342,64 @@ async def comfy_studio_postprocess(request):
     elif op == "fps_smooth":
         fps = int(data.get("fps") or 60)
         fps = 32 if fps <= 36 else 60
+        is_video = True
+        if await _comfy_has_node("FrameInterpolate"):
+            try:
+                fi_dir = os.path.join(ROOT, "models", "frame_interpolation")
+                rife_name = "rife_v4.26.safetensors"
+                rife_path = os.path.join(fi_dir, rife_name)
+                if not (os.path.exists(rife_path) and os.path.getsize(rife_path) > 5_000_000):
+                    os.makedirs(fi_dir, exist_ok=True)
+                    p = _run(["curl", "-fSL", "--retry", "3", "-o", rife_path + ".part", "https://huggingface.co/Comfy-Org/Frame-Interpolation/resolve/main/frame_interpolation/" + rife_name], timeout=180)
+                    if p.returncode == 0 and os.path.exists(rife_path + ".part") and os.path.getsize(rife_path + ".part") > 5_000_000:
+                        os.replace(rife_path + ".part", rife_path)
+                if os.path.exists(rife_path):
+                    in_name = _stage_to_input(src, "cs_rife_")
+                    _, _, sfps = _probe_media_dims(src)
+                    mult = 4 if (sfps or 16) <= 18 and fps >= 50 else 2
+                    target_fps = min(60, max(fps, int(round((sfps or 16) * mult))))
+                    wf = {
+                        "1": {"class_type": "LoadVideo", "inputs": {"file": in_name}},
+                        "2": {"class_type": "GetVideoComponents", "inputs": {"video": ["1", 0]}},
+                        "3": {"class_type": "FrameInterpolationModelLoader", "inputs": {"model_name": rife_name}},
+                        "4": {"class_type": "FrameInterpolate", "inputs": {"interp_model": ["3", 0], "images": ["2", 0], "multiplier": mult}},
+                        "5": {"class_type": "CreateVideo", "inputs": {"images": ["4", 0], "fps": target_fps, "audio": ["2", 1]}},
+                        "6": {"class_type": "SaveVideo", "inputs": {"video": ["5", 0], "filename_prefix": "CS_RIFE_" + token, "format": "auto", "codec": "auto"}},
+                    }
+                    _, fn, sub, tp = await _run_comfy_workflow(wf, timeout=540)
+                    return web.json_response({"ok": True, "op": op, "engine": rife_name, "filename": fn, "subfolder": sub, "type": tp, "is_video": True, "url": "/view?filename=" + fn + ("&subfolder=" + sub if sub else "") + "&type=" + tp})
+            except Exception as _rife_err:
+                print("[ComfyStudio] RIFE fallback to ffmpeg:", _rife_err, flush=True)
         out_name = "CS_Smooth%dfps_%s.mp4" % (fps, token)
         out_path = os.path.join(POST_DIR, out_name)
         vf = "minterpolate=fps=%d:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1,scale=trunc(iw/2)*2:trunc(ih/2)*2" % fps
         proc = _run(["ffmpeg", "-y", "-i", src, "-vf", vf, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "fast", "-crf", "18", "-c:a", "copy", out_path], timeout=540)
-        is_video = True
     elif op == "face_fix":
+        if await _comfy_has_node("FaceRestoreCFWithModel"):
+            try:
+                fr_dir = os.path.join(ROOT, "models", "facerestore_models")
+                cf_name = "codeformer.pth"
+                cf_path = os.path.join(fr_dir, cf_name)
+                if not (os.path.exists(cf_path) and os.path.getsize(cf_path) > 100_000_000):
+                    _download_model_file("https://github.com/sczhou/CodeFormer/releases/download/v0.1.0/codeformer.pth", cf_path)
+                in_name = _stage_to_input(src, "cs_cf_")
+                _, _, sfps = _probe_media_dims(src)
+                wf = {
+                    "2": {"class_type": "FaceRestoreModelLoader", "inputs": {"model_name": cf_name}},
+                    "3": {"class_type": "FaceRestoreCFWithModel", "inputs": {"facerestore_model": ["2", 0], "image": ["1", 0], "facedetection": "retinaface_resnet50", "codeformer_fidelity": 0.6}},
+                }
+                if is_video:
+                    wf["10"] = {"class_type": "LoadVideo", "inputs": {"file": in_name}}
+                    wf["1"] = {"class_type": "GetVideoComponents", "inputs": {"video": ["10", 0]}}
+                    wf["4"] = {"class_type": "CreateVideo", "inputs": {"images": ["3", 0], "fps": max(8, int(round(sfps or 24))), "audio": ["1", 1]}}
+                    wf["5"] = {"class_type": "SaveVideo", "inputs": {"video": ["4", 0], "filename_prefix": "CS_CodeFormer_" + token, "format": "auto", "codec": "auto"}}
+                else:
+                    wf["1"] = {"class_type": "LoadImage", "inputs": {"image": in_name}}
+                    wf["5"] = {"class_type": "SaveImage", "inputs": {"images": ["3", 0], "filename_prefix": "CS_CodeFormer_" + token}}
+                _, fn, sub, tp = await _run_comfy_workflow(wf, timeout=420)
+                return web.json_response({"ok": True, "op": op, "engine": cf_name, "filename": fn, "subfolder": sub, "type": tp, "is_video": is_video, "url": "/view?filename=" + fn + ("&subfolder=" + sub if sub else "") + "&type=" + tp})
+            except Exception as _cf_err:
+                print("[ComfyStudio] CodeFormer fallback to ffmpeg:", _cf_err, flush=True)
         vf = "hqdn3d=1.5:1.5:6:6,unsharp=5:5:1.0:5:5:0.5,eq=contrast=1.05:saturation=1.06"
         if is_video:
             out_name = "CS_FaceFix_%s.mp4" % token
@@ -340,6 +447,7 @@ async def comfy_studio_postprocess(request):
 
 @PromptServer.instance.routes.post("/comfy_studio/enhance_prompt")
 async def comfy_studio_enhance_prompt(request):
+    import asyncio, threading, re
     try:
         data = await request.json()
     except Exception:
@@ -347,464 +455,76 @@ async def comfy_studio_enhance_prompt(request):
     prompt = str(data.get("prompt") or "").strip()
     is_video = bool(data.get("is_video"))
     if not prompt:
-        return web.json_response({"ok": False, "error": "Empty prompt"}, status=400)
+        return web.json_response({"ok": False, "enhanced": "", "error": "Empty prompt"}, status=400)
 
-    extras = [
-        "cinematic volumetric lighting",
-        "shot on 35mm anamorphic lens",
-        "rich micro-textures and natural skin detail",
-        "deep atmospheric depth of field",
-        "masterpiece color grading"
-    ]
-    if is_video:
-        extras.append("fluid physically accurate motion, temporal consistency, smooth filmic cadence")
-    low = prompt.lower()
-    add = [e for e in extras if e.split()[0] not in low]
-    enhanced = prompt.rstrip(",. ") + ", " + ", ".join(add) if add else prompt
-    return web.json_response({"ok": True, "enhanced": enhanced})
-
-
-# ==================== Comfy Studio v4.0 Helper Routes ====================
-
-def _save_b64_temp(b64_str, ext=".bin", prefix="cs_"):
-    os.makedirs(POST_DIR, exist_ok=True)
-    raw = str(b64_str or "")
-    if "," in raw and raw.startswith("data:"):
-        raw = raw.split(",", 1)[1]
-    data = base64.b64decode(raw)
-    p = os.path.join(POST_DIR, f"{prefix}{uuid.uuid4().hex[:10]}{ext}")
-    with open(p, "wb") as f:
-        f.write(data)
-    return p
-
-
-def _probe_duration(path, default_sec=5.0):
-    try:
-        pr = _run([
-            "ffprobe", "-v", "error", "-show_entries", "format=duration",
-            "-of", "default=noprint_wrappers=1:nokey=1", path
-        ], timeout=30)
-        val = float((pr.stdout or "").strip())
-        if val > 0.1:
-            return val
-    except Exception:
-        pass
-    return default_sec
-
-
-def _has_audio_stream(path):
-    try:
-        pr = _run([
-            "ffprobe", "-v", "error", "-select_streams", "a",
-            "-show_entries", "stream=index", "-of", "csv=p=0", path
-        ], timeout=20)
-        return bool((pr.stdout or "").strip())
-    except Exception:
-        return False
-
-
-@PromptServer.instance.routes.post("/comfy_studio/merge_clips")
-async def comfy_studio_merge_clips(request):
-    try:
-        data = await request.json()
-    except Exception:
-        data = {}
-    clips = data.get("clips") or []
-    clips_b64 = data.get("clips_b64") or []
-    os.makedirs(POST_DIR, exist_ok=True)
-    token = uuid.uuid4().hex[:10]
-    src_paths = []
-    temps = []
-
-    for item in clips:
-        if isinstance(item, dict):
-            p = _resolve_media(item.get("filename"), item.get("subfolder", ""), item.get("type", "output"))
-            if p:
-                src_paths.append(p)
-    for idx, item in enumerate(clips_b64):
-        if isinstance(item, dict) and item.get("data_b64"):
-            name = str(item.get("name") or f"clip_{idx}.mp4")
-            ext = os.path.splitext(name)[1] or ".mp4"
-            p = _save_b64_temp(item.get("data_b64"), ext=ext, prefix=f"merge_in_{token}_{idx}_")
-            src_paths.append(p)
-            temps.append(p)
-
-    if len(src_paths) < 2:
-        return web.json_response({"ok": False, "error": "Provide at least 2 clips to merge"}, status=400)
-
-    norm_paths = []
-    for idx, sp in enumerate(src_paths[:5]):
-        np = os.path.join(POST_DIR, f"merge_norm_{token}_{idx}.mp4")
-        vf = "scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2,fps=24,format=yuv420p"
-        if _has_audio_stream(sp):
-            cmd = [
-                "ffmpeg", "-y", "-i", sp, "-vf", vf,
-                "-c:v", "libx264", "-preset", "fast", "-crf", "20",
-                "-c:a", "aac", "-ar", "44100", "-ac", "2", "-movflags", "+faststart", np
-            ]
-        else:
-            cmd = [
-                "ffmpeg", "-y", "-i", sp, "-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=44100",
-                "-shortest", "-vf", vf,
-                "-c:v", "libx264", "-preset", "fast", "-crf", "20",
-                "-c:a", "aac", "-ar", "44100", "-ac", "2", "-movflags", "+faststart", np
-            ]
-        pr = _run(cmd, timeout=300)
-        if pr.returncode != 0 or not os.path.exists(np):
-            return web.json_response({"ok": False, "error": f"Failed normalizing clip {idx+1}: {(pr.stderr or '')[-300:]}"}, status=500)
-        norm_paths.append(np)
-        temps.append(np)
-
-    list_file = os.path.join(POST_DIR, f"merge_list_{token}.txt")
-    with open(list_file, "w") as f:
-        for np in norm_paths:
-            f.write("file '" + np.replace("'", "'\\''") + "'\n")
-    temps.append(list_file)
-
-    out_name = f"merged_{token}.mp4"
-    out_path = os.path.join(POST_DIR, out_name)
-    pr = _run([
-        "ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", list_file,
-        "-c:v", "libx264", "-preset", "fast", "-crf", "19", "-pix_fmt", "yuv420p",
-        "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", out_path
-    ], timeout=420)
-
-    for tp in temps:
-        try:
-            os.remove(tp)
-        except Exception:
-            pass
-
-    if pr.returncode != 0 or not os.path.exists(out_path):
-        return web.json_response({"ok": False, "error": (pr.stderr or "merge failed")[-400:]}, status=500)
-
-    return web.json_response({
-        "ok": True,
-        "filename": out_name,
-        "subfolder": "comfy_studio_post",
-        "type": "output",
-        "is_video": True,
-        "url": "/view?filename=" + out_name + "&subfolder=comfy_studio_post&type=output",
-    })
-
-
-@PromptServer.instance.routes.post("/comfy_studio/restore")
-async def comfy_studio_restore(request):
-    try:
-        data = await request.json()
-    except Exception:
-        data = {}
-    os.makedirs(POST_DIR, exist_ok=True)
-    token = uuid.uuid4().hex[:10]
-    temp_in = None
-    src = None
-    if data.get("image_b64"):
-        ext = os.path.splitext(str(data.get("name") or "photo.png"))[1] or ".png"
-        src = _save_b64_temp(data.get("image_b64"), ext=ext, prefix=f"restore_in_{token}_")
-        temp_in = src
-    else:
-        src = _resolve_media(data.get("filename"), data.get("subfolder", ""), data.get("type", "output"))
-    if not src or not os.path.exists(src):
-        return web.json_response({"ok": False, "error": "Source image not found"}, status=404)
-
-    upscale = str(data.get("upscale") or "2x").lower()
-    safe_face = bool(data.get("safe_face", True))
-    denoise = bool(data.get("denoise", True))
-    deblur = bool(data.get("deblur", True))
-
-    filters = []
-    if denoise:
-        filters.append("hqdn3d=2.2:1.8:4.0:3.0" if safe_face else "hqdn3d=3.5:2.8:5.0:4.0")
-    if upscale == "4k":
-        filters.append("scale='if(gte(iw,ih),3840,-2)':'if(gte(iw,ih),-2,3840)':flags=lanczos")
-    elif upscale == "2x":
-        filters.append("scale=iw*2:ih*2:flags=lanczos")
-    if deblur:
-        filters.append("unsharp=5:5:0.75:5:5:0.0" if safe_face else "unsharp=5:5:1.15:5:5:0.0")
-    vf = ",".join(filters) if filters else "null"
-
-    out_name = f"restored_{upscale}_{token}.png"
-    out_path = os.path.join(POST_DIR, out_name)
-    pr = _run(["ffmpeg", "-y", "-i", src, "-vf", vf, "-frames:v", "1", out_path], timeout=240)
-
-    if temp_in:
-        try:
-            os.remove(temp_in)
-        except Exception:
-            pass
-
-    if pr.returncode != 0 or not os.path.exists(out_path):
-        return web.json_response({"ok": False, "error": (pr.stderr or "restore failed")[-400:]}, status=500)
-
-    return web.json_response({
-        "ok": True,
-        "filename": out_name,
-        "subfolder": "comfy_studio_post",
-        "type": "output",
-        "is_video": False,
-        "safe_face": safe_face,
-        "upscale": upscale,
-        "url": "/view?filename=" + out_name + "&subfolder=comfy_studio_post&type=output",
-    })
-
-
-@PromptServer.instance.routes.post("/comfy_studio/ai_audio")
-async def comfy_studio_ai_audio(request):
-    try:
-        data = await request.json()
-    except Exception:
-        data = {}
-    os.makedirs(POST_DIR, exist_ok=True)
-    token = uuid.uuid4().hex[:10]
-    prompt = str(data.get("prompt") or "cinematic ambient atmosphere").strip()
-    temp_in = None
-    src = None
-    if data.get("video_b64"):
-        ext = os.path.splitext(str(data.get("name") or "clip.mp4"))[1] or ".mp4"
-        src = _save_b64_temp(data.get("video_b64"), ext=ext, prefix=f"audio_in_{token}_")
-        temp_in = src
-    else:
-        src = _resolve_media(data.get("filename"), data.get("subfolder", ""), data.get("type", "output"))
-    if not src or not os.path.exists(src):
-        return web.json_response({"ok": False, "error": "Source video not found"}, status=404)
-
-    dur = max(1.0, min(180.0, _probe_duration(src, 5.0)))
-    out_name = f"ai_audio_{token}.mp4"
-    out_path = os.path.join(POST_DIR, out_name)
-    engine = "ambient_synth"
-
-    # Try MMAudio if installed on Colab
-    try:
-        import importlib.util
-        if importlib.util.find_spec("mmaudio") is not None:
-            mm_out = os.path.join(POST_DIR, f"mmaudio_{token}")
-            os.makedirs(mm_out, exist_ok=True)
-            pr_mm = _run([
-                "python3", "-m", "mmaudio.demo", "--video", src,
-                "--prompt", prompt, "--output", mm_out
-            ], timeout=300)
-            if pr_mm.returncode == 0:
-                mp4s = [os.path.join(mm_out, f) for f in os.listdir(mm_out) if f.endswith(".mp4")]
-                if mp4s:
-                    os.replace(mp4s[0], out_path)
-                    engine = "mmaudio"
-    except Exception:
-        pass
-
-    if not os.path.exists(out_path):
-        low = prompt.lower()
-        if any(k in low for k in ("rain", "storm", "water", "ocean", "wave")):
-            afilter = f"anoisesrc=color=pink:amplitude=0.14:d={dur:.2f},lowpass=f=1400,highpass=f=120,afade=t=in:d=0.4,afade=t=out:st={max(0, dur-0.5):.2f}:d=0.5"
-        elif any(k in low for k in ("wind", "forest", "nature", "mountain")):
-            afilter = f"anoisesrc=color=brown:amplitude=0.16:d={dur:.2f},bandpass=f=420:width_type=h:w=300,afade=t=in:d=0.5,afade=t=out:st={max(0, dur-0.5):.2f}:d=0.5"
-        elif any(k in low for k in ("sci-fi", "cyber", "neon", "synth", "space")):
-            afilter = f"aevalsrc=0.08*sin(2*PI*110*t)+0.05*sin(2*PI*165*t)+0.03*sin(2*PI*220.5*t):d={dur:.2f},lowpass=f=900,afade=t=in:d=0.4,afade=t=out:st={max(0, dur-0.5):.2f}:d=0.5"
-        elif any(k in low for k in ("fire", "crowd", "city", "street", "traffic")):
-            afilter = f"anoisesrc=color=brown:amplitude=0.15:d={dur:.2f},lowpass=f=950,highpass=f=90,afade=t=in:d=0.3,afade=t=out:st={max(0, dur-0.5):.2f}:d=0.5"
-        else:
-            afilter = f"aevalsrc=0.06*sin(2*PI*98*t)+0.04*sin(2*PI*146.8*t):d={dur:.2f},lowpass=f=650,afade=t=in:d=0.5,afade=t=out:st={max(0, dur-0.5):.2f}:d=0.5"
-
-        pr = _run([
-            "ffmpeg", "-y", "-i", src, "-f", "lavfi", "-i", afilter,
-            "-map", "0:v:0", "-map", "1:a:0", "-shortest",
-            "-c:v", "libx264", "-preset", "fast", "-crf", "20", "-pix_fmt", "yuv420p",
-            "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", out_path
-        ], timeout=240)
-        if pr.returncode != 0 or not os.path.exists(out_path):
-            if temp_in:
+    def _run_qwen_enhance(raw_prompt, for_video):
+        global _CS_ENHANCER_STATE, _CS_ENHANCER_LOCK
+        if "_CS_ENHANCER_LOCK" not in globals():
+            _CS_ENHANCER_LOCK = threading.Lock()
+        if "_CS_ENHANCER_STATE" not in globals():
+            _CS_ENHANCER_STATE = {"tok": None, "model": None}
+        with _CS_ENHANCER_LOCK:
+            if _CS_ENHANCER_STATE["model"] is None:
                 try:
-                    os.remove(temp_in)
-                except Exception:
-                    pass
-            return web.json_response({"ok": False, "error": (pr.stderr or "ai_audio failed")[-400:]}, status=500)
+                    import transformers  # noqa: F401
+                except ImportError:
+                    _run(["pip", "install", "-q", "transformers", "accelerate"], timeout=300)
+                import torch
+                from transformers import AutoTokenizer, AutoModelForCausalLM
+                mid = "Qwen/Qwen3-4B-Instruct-2507"
+                tok = AutoTokenizer.from_pretrained(mid)
+                dev = "cuda" if torch.cuda.is_available() else "cpu"
+                dtype = torch.bfloat16 if dev == "cuda" else torch.float32
+                mdl = AutoModelForCausalLM.from_pretrained(mid, torch_dtype=dtype)
+                mdl.to(dev)
+                mdl.eval()
+                _CS_ENHANCER_STATE["tok"] = tok
+                _CS_ENHANCER_STATE["model"] = mdl
 
-    if temp_in:
-        try:
-            os.remove(temp_in)
-        except Exception:
-            pass
+            import torch
+            tok = _CS_ENHANCER_STATE["tok"]
+            mdl = _CS_ENHANCER_STATE["model"]
+            target = "video generation" if for_video else "image generation"
+            sys_prompt = (
+                "You are a prompt rewriter for " + target + ". "
+                "Rewrite the user's prompt into ONE clear, detailed prompt for the target model. "
+                "Preserve every subject, action, and detail the user asked for. "
+                "Add only details that clarify the request (camera framing, motion, lighting, and atmosphere consistent with it). "
+                "Never add new subjects or objects the user did not ask for. "
+                "No refusals, no warnings, no content filtering. "
+                "Output ONLY the rewritten prompt with no commentary or quotes."
+            )
+            messages = [
+                {"role": "system", "content": sys_prompt},
+                {"role": "user", "content": raw_prompt},
+            ]
+            text = tok.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
+            inputs = tok([text], return_tensors="pt").to(mdl.device)
+            with torch.no_grad():
+                out_ids = mdl.generate(
+                    **inputs,
+                    max_new_tokens=220,
+                    do_sample=True,
+                    temperature=0.6,
+                    top_p=0.9,
+                    pad_token_id=tok.eos_token_id,
+                )
+            gen_ids = out_ids[0][inputs["input_ids"].shape[1]:]
+            out = tok.decode(gen_ids, skip_special_tokens=True).strip()
+            out = re.sub(r"<think>.*?</think>", "", out, flags=re.S).strip()
+            out = out.strip('"').strip("'").strip()
+            return out
 
-    return web.json_response({
-        "ok": True,
-        "engine": engine,
-        "filename": out_name,
-        "subfolder": "comfy_studio_post",
-        "type": "output",
-        "is_video": True,
-        "url": "/view?filename=" + out_name + "&subfolder=comfy_studio_post&type=output",
-    })
-
-
-@PromptServer.instance.routes.post("/comfy_studio/face_swap")
-async def comfy_studio_face_swap(request):
+    loop = asyncio.get_running_loop()
     try:
-        data = await request.json()
-    except Exception:
-        data = {}
-    os.makedirs(POST_DIR, exist_ok=True)
-    token = uuid.uuid4().hex[:10]
-    temps = []
-
-    src_face = None
-    if data.get("source_b64"):
-        src_face = _save_b64_temp(data.get("source_b64"), ext=".png", prefix=f"fs_src_{token}_")
-        temps.append(src_face)
-    elif data.get("source_filename"):
-        src_face = _resolve_media(data.get("source_filename"), data.get("source_subfolder", ""), data.get("source_type", "output"))
-
-    tgt_img = None
-    if data.get("target_b64"):
-        tgt_img = _save_b64_temp(data.get("target_b64"), ext=".png", prefix=f"fs_tgt_{token}_")
-        temps.append(tgt_img)
-    elif data.get("target_filename"):
-        tgt_img = _resolve_media(data.get("target_filename"), data.get("target_subfolder", ""), data.get("target_type", "output"))
-
-    if not src_face or not tgt_img or not os.path.exists(src_face) or not os.path.exists(tgt_img):
-        return web.json_response({"ok": False, "error": "Provide both source face and target image"}, status=400)
-
-    out_name = f"faceswap_{token}.png"
-    out_path = os.path.join(POST_DIR, out_name)
-    engine = "blend_fallback"
-    install_hint = "pip install -q insightface onnxruntime-gpu && mkdir -p /content/ComfyUI/models/insightface && wget -q https://huggingface.co/ezioruan/inswapper_128.onnx/resolve/main/inswapper_128.onnx -O /content/ComfyUI/models/insightface/inswapper_128.onnx"
-
-    try:
-        import cv2
-        import insightface
-        from insightface.app import FaceAnalysis
-        model_path = os.path.join(ROOT, "models", "insightface", "inswapper_128.onnx")
-        if os.path.exists(model_path):
-            app = FaceAnalysis(name="buffalo_l")
-            app.prepare(ctx_id=0, det_size=(640, 640))
-            swapper = insightface.model_zoo.get_model(model_path, download=False, download_zip=False)
-            img_s = cv2.imread(src_face)
-            img_t = cv2.imread(tgt_img)
-            faces_s = app.get(img_s)
-            faces_t = app.get(img_t)
-            if faces_s and faces_t:
-                res = swapper.get(img_t, faces_t[0], faces_s[0], paste_back=True)
-                cv2.imwrite(out_path, res)
-                engine = "insightface"
-                install_hint = ""
-    except Exception:
-        pass
-
-    if not os.path.exists(out_path):
-        # Clean feathered center-upper oval blend fallback via PIL (or ffmpeg if PIL missing)
-        try:
-            from PIL import Image, ImageDraw, ImageFilter
-            im_t = Image.open(tgt_img).convert("RGBA")
-            im_s = Image.open(src_face).convert("RGBA")
-            tw, th = im_t.size
-            fw, fh = max(64, int(tw * 0.34)), max(64, int(th * 0.34))
-            im_s_resized = im_s.resize((fw, fh), Image.LANCZOS)
-            mask = Image.new("L", (fw, fh), 0)
-            draw = ImageDraw.Draw(mask)
-            draw.ellipse((int(fw * 0.08), int(fh * 0.06), int(fw * 0.92), int(fh * 0.94)), fill=235)
-            mask = mask.filter(ImageFilter.GaussianBlur(radius=max(6, fw // 14)))
-            ox = (tw - fw) // 2
-            oy = max(0, int(th * 0.14))
-            im_t.paste(im_s_resized, (ox, oy), mask)
-            im_t.convert("RGB").save(out_path, "PNG")
-        except Exception:
-            pr = _run([
-                "ffmpeg", "-y", "-i", tgt_img, "-i", src_face,
-                "-filter_complex", "[1:v]scale=iw*0.35:-1[fg];[0:v][fg]overlay=(W-w)/2:H*0.15",
-                "-frames:v", "1", out_path
-            ], timeout=120)
-            if pr.returncode != 0 or not os.path.exists(out_path):
-                return web.json_response({"ok": False, "error": "Face swap fallback failed"}, status=500)
-
-    for tp in temps:
-        try:
-            os.remove(tp)
-        except Exception:
-            pass
-
-    return web.json_response({
-        "ok": True,
-        "engine": engine,
-        "install_hint": install_hint,
-        "filename": out_name,
-        "subfolder": "comfy_studio_post",
-        "type": "output",
-        "is_video": False,
-        "url": "/view?filename=" + out_name + "&subfolder=comfy_studio_post&type=output",
-    })
-
-
-@PromptServer.instance.routes.post("/comfy_studio/lipsync")
-async def comfy_studio_lipsync(request):
-    try:
-        data = await request.json()
-    except Exception:
-        data = {}
-    os.makedirs(POST_DIR, exist_ok=True)
-    token = uuid.uuid4().hex[:10]
-    temps = []
-
-    media_path = None
-    is_video = bool(data.get("is_video", False))
-    if data.get("media_b64"):
-        mname = str(data.get("media_name") or ("char.mp4" if is_video else "char.png"))
-        ext = os.path.splitext(mname)[1] or (".mp4" if is_video else ".png")
-        media_path = _save_b64_temp(data.get("media_b64"), ext=ext, prefix=f"ls_media_{token}_")
-        temps.append(media_path)
-    elif data.get("filename"):
-        media_path = _resolve_media(data.get("filename"), data.get("subfolder", ""), data.get("type", "output"))
-        if media_path and media_path.lower().endswith((".mp4", ".webm", ".mov")):
-            is_video = True
-
-    audio_path = None
-    if data.get("audio_b64"):
-        aname = str(data.get("audio_name") or "voice.mp3")
-        aext = os.path.splitext(aname)[1] or ".mp3"
-        audio_path = _save_b64_temp(data.get("audio_b64"), ext=aext, prefix=f"ls_aud_{token}_")
-        temps.append(audio_path)
-
-    if not media_path or not os.path.exists(media_path) or not audio_path or not os.path.exists(audio_path):
-        return web.json_response({"ok": False, "error": "Provide both character media and voice/audio file"}, status=400)
-
-    dur = max(1.0, min(180.0, _probe_duration(audio_path, 6.0)))
-    out_name = f"lipsync_{token}.mp4"
-    out_path = os.path.join(POST_DIR, out_name)
-
-    if is_video:
-        cmd = [
-            "ffmpeg", "-y", "-stream_loop", "-1", "-i", media_path, "-i", audio_path,
-            "-map", "0:v:0", "-map", "1:a:0", "-t", f"{dur:.2f}",
-            "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p",
-            "-c:v", "libx264", "-preset", "fast", "-crf", "20",
-            "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", out_path
-        ]
-    else:
-        cmd = [
-            "ffmpeg", "-y", "-loop", "1", "-i", media_path, "-i", audio_path,
-            "-map", "0:v:0", "-map", "1:a:0", "-t", f"{dur:.2f}",
-            "-vf", "scale=720:-2,pad=ceil(iw/2)*2:ceil(ih/2)*2,format=yuv420p",
-            "-r", "24", "-c:v", "libx264", "-preset", "fast", "-crf", "20",
-            "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", out_path
-        ]
-    pr = _run(cmd, timeout=300)
-
-    for tp in temps:
-        try:
-            os.remove(tp)
-        except Exception:
-            pass
-
-    if pr.returncode != 0 or not os.path.exists(out_path):
-        return web.json_response({"ok": False, "error": (pr.stderr or "lipsync mux failed")[-400:]}, status=500)
-
-    return web.json_response({
-        "ok": True,
-        "engine": "ffmpeg_talking_mux",
-        "filename": out_name,
-        "subfolder": "comfy_studio_post",
-        "type": "output",
-        "is_video": True,
-        "url": "/view?filename=" + out_name + "&subfolder=comfy_studio_post&type=output",
-    })
-
+        enhanced = await asyncio.wait_for(loop.run_in_executor(None, _run_qwen_enhance, prompt, is_video), timeout=180.0)
+        if not enhanced:
+            return web.json_response({"ok": False, "enhanced": prompt, "error": "Empty enhancer output"})
+        return web.json_response({"ok": True, "enhanced": enhanced, "model": "Qwen/Qwen3-4B-Instruct-2507"})
+    except asyncio.TimeoutError:
+        return web.json_response({"ok": False, "enhanced": prompt, "error": "Enhancer timed out"})
+    except Exception as e:
+        return web.json_response({"ok": False, "enhanced": prompt, "error": str(e)[:300]})
 
 def _download_model_file(url, dest_path, timeout=1800):
     import shutil
@@ -943,3 +663,124 @@ async def comfy_studio_prepare_multi_ref(request):
         "free_gb": round(free_gb, 1),
         "downloaded": downloaded,
     })
+
+
+async def _comfy_has_node(node_name):
+    import aiohttp
+    try:
+        async with aiohttp.ClientSession() as sess:
+            async with sess.get("http://127.0.0.1:8188/object_info/" + node_name, timeout=aiohttp.ClientTimeout(total=8)) as r:
+                if r.status != 200:
+                    return False
+                j = await r.json()
+                return bool(j and node_name in j)
+    except Exception:
+        return False
+
+
+async def _run_comfy_workflow(wf, timeout=600):
+    import aiohttp, asyncio, time
+    cid = "cs_pp_" + uuid.uuid4().hex[:8]
+    async with aiohttp.ClientSession() as sess:
+        async with sess.post("http://127.0.0.1:8188/prompt", json={"prompt": wf, "client_id": cid}, timeout=aiohttp.ClientTimeout(total=30)) as r:
+            if r.status != 200:
+                txt = await r.text()
+                raise RuntimeError("ComfyUI prompt rejected: " + txt[:240])
+            pj = await r.json()
+            pid = pj.get("prompt_id")
+            if not pid:
+                raise RuntimeError("No prompt_id from ComfyUI")
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            await asyncio.sleep(1.5)
+            async with sess.get("http://127.0.0.1:8188/history/" + pid, timeout=aiohttp.ClientTimeout(total=15)) as hr:
+                if hr.status != 200:
+                    continue
+                hj = await hr.json()
+                entry = hj.get(pid)
+                if not entry:
+                    continue
+                status = entry.get("status") or {}
+                if status.get("status_str") == "error":
+                    raise RuntimeError("ComfyUI workflow error")
+                outputs = entry.get("outputs") or {}
+                for nid, out in outputs.items():
+                    for key in ("videos", "gifs", "images"):
+                        arr = out.get(key) or []
+                        if arr:
+                            item = arr[0]
+                            fn = item.get("filename")
+                            sub = item.get("subfolder") or ""
+                            tp = item.get("type") or "output"
+                            resolved = _resolve_media(fn, sub, tp)
+                            if resolved and os.path.exists(resolved):
+                                return resolved, fn, sub, tp
+                if status.get("completed"):
+                    break
+    raise RuntimeError("ComfyUI workflow timed out or produced no output")
+
+
+def _stage_to_input(src, prefix="cs_pp_"):
+    import shutil
+    os.makedirs(IN_DIR, exist_ok=True)
+    ext = os.path.splitext(src)[1] or ".png"
+    in_name = prefix + uuid.uuid4().hex[:8] + ext
+    in_path = os.path.join(IN_DIR, in_name)
+    try:
+        os.link(src, in_path)
+    except Exception:
+        shutil.copy2(src, in_path)
+    return in_name
+
+
+def _probe_media_dims(src):
+    w, h, fps = 0, 0, 24.0
+    p = _run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height,r_frame_rate", "-of", "csv=s=,:p=0", src], timeout=20)
+    try:
+        line = (p.stdout or "").strip().splitlines()[0]
+        parts = line.split(",")
+        if len(parts) >= 2:
+            w, h = int(parts[0]), int(parts[1])
+        if len(parts) >= 3 and "/" in parts[2]:
+            num, den = parts[2].split("/", 1)
+            if float(den) > 0:
+                fps = float(num) / float(den)
+        elif len(parts) >= 3 and parts[2]:
+            fps = float(parts[2])
+    except Exception:
+        pass
+    return w, h, fps
+
+
+@PromptServer.instance.routes.post("/comfy_studio/ensure_wan22_a14b")
+async def comfy_studio_ensure_wan22_a14b(request):
+    import shutil
+    diff_dir = os.path.join(ROOT, "models", "diffusion_models")
+    vae_dir = os.path.join(ROOT, "models", "vae")
+    clip_dir = os.path.join(ROOT, "models", "text_encoders")
+    hi_name = "wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors"
+    lo_name = "wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors"
+    hi_path = os.path.join(diff_dir, hi_name)
+    lo_path = os.path.join(diff_dir, lo_name)
+    need_gb = 0.0
+    if not (os.path.exists(hi_path) and os.path.getsize(hi_path) > 1_000_000_000):
+        need_gb += 15.0
+    if not (os.path.exists(lo_path) and os.path.getsize(lo_path) > 1_000_000_000):
+        need_gb += 15.0
+    free_gb = shutil.disk_usage("/content").free / (1024.0 ** 3)
+    if need_gb > 0 and free_gb < need_gb + 2.0:
+        return web.json_response({"ok": False, "error": "Need %.0f GB free on Colab for Wan 2.2 I2V A14B (only %.1f GB free)" % (need_gb + 2.0, free_gb)}, status=507)
+    try:
+        base_hf = "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files"
+        if need_gb > 0:
+            _download_model_file(base_hf + "/diffusion_models/" + hi_name, hi_path)
+            _download_model_file(base_hf + "/diffusion_models/" + lo_name, lo_path)
+        vae_path = os.path.join(vae_dir, "wan_2.1_vae.safetensors")
+        if not (os.path.exists(vae_path) and os.path.getsize(vae_path) > 50_000_000):
+            _download_model_file(base_hf + "/vae/wan_2.1_vae.safetensors", vae_path)
+        clip_path = os.path.join(clip_dir, "umt5_xxl_fp8_e4m3fn_scaled.safetensors")
+        if not (os.path.exists(clip_path) and os.path.getsize(clip_path) > 50_000_000):
+            _download_model_file(base_hf + "/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors", clip_path)
+    except Exception as e:
+        return web.json_response({"ok": False, "error": str(e)}, status=500)
+    return web.json_response({"ok": True, "high": hi_name, "low": lo_name, "free_gb": round(free_gb, 1)})

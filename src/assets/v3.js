@@ -447,14 +447,13 @@
         toast("Type a base prompt first");
         return;
       }
-      v3.undoPrompt = raw;
-      $("btnUndoPrompt").classList.remove("hidden");
       const model = cs.getSelectedModel();
       const isVideo = model && model.type === "video";
       const baseUrl = cleanUrl($("serverUrlInput").value || state.serverUrl);
 
       if (baseUrl) {
         try {
+          toast("Enhancing prompt on Colab...");
           const res = await fetch(baseUrl + "/comfy_studio/enhance_prompt", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -462,7 +461,9 @@
           });
           if (res.ok) {
             const data = await res.json();
-            if (data.ok && data.enhanced) {
+            if (data && data.ok && data.enhanced) {
+              v3.undoPrompt = raw;
+              $("btnUndoPrompt").classList.remove("hidden");
               inp.value = data.enhanced;
               updateAssembledPreview();
               toast("Prompt enhanced via Colab!");
@@ -472,128 +473,7 @@
         } catch (e) {}
       }
 
-      // Instant on-device fallback
-      const add = [
-        "cinematic volumetric lighting",
-        "shot on 35mm anamorphic lens",
-        "rich micro-textures and crisp detail",
-        "atmospheric depth of field",
-        "masterpiece color grading"
-      ];
-      if (isVideo) add.push("fluid physically accurate motion, temporal consistency");
-      inp.value = raw.replace(/[,\s]+$/, "") + ", " + add.join(", ");
-      updateAssembledPreview();
-      toast("Prompt enhanced!");
-    }
-
-    // ---------- 9. A/B Seed Grid (2x / 4x Compare) ----------
-    async function runAbGrid(count) {
-      const baseUrl = cleanUrl($("serverUrlInput").value || state.serverUrl);
-      if (!baseUrl) { toast("Not connected to Colab GPU yet — tap 🚀 Launch Colab GPU"); return; }
-      const rawP = $("promptInput").value.trim();
-      if (!rawP) { toast("Enter a prompt first"); return; }
-
-      state.isGenerating = true;
-      state.abortPoll = false;
-      $("btnStartGen").disabled = true;
-      $("btnStopGen").classList.remove("hidden");
-
-      const wrap = $("abGridWrap");
-      wrap.classList.remove("hidden");
-      wrap.innerHTML = '<div class="muted" style="grid-column:1/-1;">Generating ' + count + ' A/B seed variations...</div>';
-
-      const results = [];
-      try {
-        const model = cs.getSelectedModel();
-        let combined = rawP;
-        if (state.attachedRef && state.attachedRef.anchor) combined = state.attachedRef.anchor + ", " + combined;
-        const styled = cs.applyLearnedStyle(combined, $("negPromptInput").value.trim());
-
-        let uploadedRefName = null;
-        if (state.attachedRef && state.attachedRef.dataUrl) {
-          uploadedRefName = await cs.uploadRefImageToComfy(baseUrl, state.attachedRef.dataUrl);
-        }
-        let uploadedEndName = null;
-        if (v3.endFrameDataUrl && model.type === "video") {
-          uploadedEndName = await cs.uploadRefImageToComfy(baseUrl, v3.endFrameDataUrl);
-        }
-
-        const width = cs.snap16(parseInt($("widthInput").value, 10) || 832);
-        const height = cs.snap16(parseInt($("heightInput").value, 10) || 480);
-        const fps = parseInt($("fpsSelect").value, 10) || 24;
-        const secs = Math.min(5, parseFloat($("durationInput").value) || 3);
-        const frames = Math.min(121, 4 * Math.max(1, Math.round((secs * fps) / 4)) + 1);
-        const steps = parseInt($("stepsInput").value, 10) || 20;
-        const cfg = parseFloat($("cfgInput").value) || 3.5;
-        const denoise = model.type === "video" ? 1.0 : (parseFloat($("denoiseInput").value) || 1.0);
-
-        for (let i = 0; i < count; i++) {
-          if (state.abortPoll) break;
-          const seed = Math.floor(Math.random() * 4294967295);
-          cs.setProgress("A/B Variation " + (i + 1) + " / " + count + " (Seed " + seed + ")...", Math.round(((i + 0.3) / count) * 90));
-          const wf = cs.buildWorkflow({
-            model,
-            prompt: styled.prompt,
-            negPrompt: styled.negPrompt,
-            width, height, frames, fps,
-            videoNode: $("videoNodeSelect").value,
-            steps, cfg, denoise,
-            sampler: $("samplerSelect").value,
-            scheduler: $("schedulerSelect").value,
-            seed,
-            batch: 1,
-            uploadedRefName,
-            uploadedEndName,
-            loraName: state.attachedRef ? state.attachedRef.lora : "",
-            loraStrength: state.attachedRef ? state.attachedRef.loraStrength : 0.85,
-            fluxFile: $("fluxFileSelect").value
-          });
-          const clientId = "cs_ab_" + i + "_" + Math.random().toString(36).slice(2, 7);
-          const sRes = await fetch(baseUrl + "/prompt", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ prompt: wf, client_id: clientId })
-          });
-          if (!sRes.ok) throw new Error("HTTP " + sRes.status);
-          const { prompt_id } = await sRes.json();
-
-          let outItem = null;
-          for (let p = 0; p < 240 && !state.abortPoll; p++) {
-            await new Promise((r) => setTimeout(r, 1500));
-            const hr = await fetch(baseUrl + "/history/" + prompt_id);
-            if (hr.ok) {
-              const hj = await hr.json();
-              const entry = hj[prompt_id];
-              if (entry && entry.outputs) {
-                for (const k of Object.keys(entry.outputs)) {
-                  const o = entry.outputs[k];
-                  const list = o.videos || o.gifs || o.images;
-                  if (list && list.length) { outItem = list[0]; break; }
-                }
-                if (outItem) break;
-              }
-            }
-          }
-          if (!outItem) continue;
-          const viewUrl = baseUrl + "/view?filename=" + encodeURIComponent(outItem.filename) + "&subfolder=" + encodeURIComponent(outItem.subfolder || "") + "&type=" + encodeURIComponent(outItem.type || "output");
-          const lower = outItem.filename.toLowerCase();
-          const isVideo = lower.endsWith(".mp4") || lower.endsWith(".webm");
-          const mimeType = lower.endsWith(".mp4") ? "video/mp4" : lower.endsWith(".webm") ? "video/webm" : "image/png";
-          const item = { url: viewUrl, filename: outItem.filename, subfolder: outItem.subfolder || "", type: outItem.type || "output", mimeType, isVideo, seed };
-          results.push(item);
-          renderAbGrid(results);
-          if (state.autoSave) await cs.saveOutputToPhone(item);
-        }
-        cs.setProgress("A/B Grid complete (" + results.length + " variations)!", 100);
-      } catch (e) {
-        cs.setProgress("A/B Grid error: " + (e.message || e), 0);
-        toast("A/B error: " + (e.message || e));
-      } finally {
-        disconnectComfyWs();
-        state.isGenerating = false;
-        $("btnStartGen").disabled = false;
-        $("btnStopGen").classList.add("hidden");
-      }
+      toast("Enhancer needs Colab connected");
     }
 
     function renderAbGrid(items) {

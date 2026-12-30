@@ -46,7 +46,7 @@ import java.util.regex.Pattern;
 
 public class MainActivity extends Activity {
     private static final int FILE_CHOOSER_REQ = 1001;
-    private static final String APP_USER_AGENT = "ComfyStudio/4.3.0 (Android; WebView)";
+    private static final String APP_USER_AGENT = "ComfyStudio/4.3.1 (Android; WebView)";
 
     private String userAgentFor(URL url, String fallback) {
         String host = url.getHost().toLowerCase(java.util.Locale.US);
@@ -713,8 +713,8 @@ public class MainActivity extends Activity {
                 res.put("packageName", getPackageName());
             } catch (Exception e) {
                 try {
-                    res.put("versionCode", 13);
-                    res.put("versionName", "4.3.0");
+                    res.put("versionCode", 14);
+                    res.put("versionName", "4.3.1");
                     res.put("packageName", "com.mgrxyal.comfystudio");
                 } catch (Exception ignored) {}
             }
