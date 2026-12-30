@@ -933,7 +933,7 @@
       if (b && b.getAppVersionInfo) {
         try { return JSON.parse(b.getAppVersionInfo()); } catch (e) {}
       }
-      return { versionCode: 15, versionName: "4.3.2", packageName: "com.mgrxyal.comfystudio" };
+      return { versionCode: 16, versionName: "4.3.3", packageName: "com.mgrxyal.comfystudio" };
     }
 
     function showVersion() {

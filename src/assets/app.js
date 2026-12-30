@@ -1870,7 +1870,7 @@
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ filenames: uploadedAll, max_refs: 4 })
           });
-          if (prepRes.status === 404) {
+          if (prepRes.status === 404 || prepRes.status === 405) {
             throw new Error("Multi-image video needs the v4.3.0 Colab helper. Re-run the Colab cell once, then generate again.");
           }
           const prepJson = await prepRes.json();
@@ -1889,7 +1889,7 @@
       if (model.id === "wan22_i2v_a14b" && !phantomUnet) {
         setProgress("Ensuring Wan 2.2 I2V A14B models on Colab (on-demand)...", 19);
         const eRes = await fetch(baseUrl + "/comfy_studio/ensure_wan22_a14b", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
-        if (eRes.status === 404) {
+        if (eRes.status === 404 || eRes.status === 405) {
           throw new Error("Wan 2.2 I2V A14B needs the v4.3.1 Colab helper. Re-run the Colab cell once.");
         }
         const eJson = await eRes.json();
