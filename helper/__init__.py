@@ -517,7 +517,7 @@ async def comfy_studio_enhance_prompt(request):
 
     loop = asyncio.get_running_loop()
     try:
-        enhanced = await asyncio.wait_for(loop.run_in_executor(None, _run_qwen_enhance, prompt, is_video), timeout=180.0)
+        enhanced = await asyncio.wait_for(loop.run_in_executor(None, _run_qwen_enhance, prompt, is_video), timeout=300.0)
         if not enhanced:
             return web.json_response({"ok": False, "enhanced": prompt, "error": "Empty enhancer output"})
         return web.json_response({"ok": True, "enhanced": enhanced, "model": "Qwen/Qwen3-4B-Instruct-2507"})
@@ -784,3 +784,20 @@ async def comfy_studio_ensure_wan22_a14b(request):
     except Exception as e:
         return web.json_response({"ok": False, "error": str(e)}, status=500)
     return web.json_response({"ok": True, "high": hi_name, "low": lo_name, "free_gb": round(free_gb, 1)})
+
+
+def _cs_prefetch_enhancer():
+    try:
+        try:
+            import transformers  # noqa: F401
+        except ImportError:
+            _run(["pip", "install", "-q", "transformers", "accelerate"], timeout=300)
+        from huggingface_hub import snapshot_download
+        snapshot_download("Qwen/Qwen3-4B-Instruct-2507")
+        print("[Comfy Studio] Prompt enhancer model ready", flush=True)
+    except Exception as e:
+        print("[Comfy Studio] Enhancer prefetch failed:", e, flush=True)
+
+
+import threading as _cs_pf_threading
+_cs_pf_threading.Thread(target=_cs_prefetch_enhancer, daemon=True).start()

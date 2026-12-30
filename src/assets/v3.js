@@ -459,8 +459,12 @@
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ prompt: raw, is_video: isVideo })
           });
-          if (res.ok) {
-            const data = await res.json();
+          const data = await res.json().catch(() => null);
+          if (!res.ok || !data || !data.ok) {
+            toast("Enhancer error: " + ((data && data.error) || ("HTTP " + res.status)));
+            return;
+          }
+          {
             if (data && data.ok && data.enhanced) {
               v3.undoPrompt = raw;
               $("btnUndoPrompt").classList.remove("hidden");
@@ -470,7 +474,10 @@
               return;
             }
           }
-        } catch (e) {}
+        } catch (e) {
+          toast("Enhancer error: " + (e && e.message ? e.message : e));
+          return;
+        }
       }
 
       toast("Enhancer needs Colab connected");
