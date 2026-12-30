@@ -454,11 +454,15 @@
       if (baseUrl) {
         try {
           toast("Enhancing prompt on Colab...");
+          const ctl = new AbortController();
+          const tmr = setTimeout(() => ctl.abort(), 75000);
           const res = await fetch(baseUrl + "/comfy_studio/enhance_prompt", {
+            signal: ctl.signal,
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ prompt: raw, is_video: isVideo })
           });
+          clearTimeout(tmr);
           const data = await res.json().catch(() => null);
           if (!res.ok || !data || !data.ok) {
             toast("Enhancer error: " + ((data && data.error) || ("HTTP " + res.status)));
@@ -475,7 +479,7 @@
             }
           }
         } catch (e) {
-          toast("Enhancer error: " + (e && e.message ? e.message : e));
+          toast(e && e.name === "AbortError" ? "Enhancer error: no reply from Colab in 75s" : "Enhancer error: " + (e && e.message ? e.message : e));
           return;
         }
       }
