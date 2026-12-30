@@ -1,0 +1,1054 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Comfy Studio</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- TOP STICKY BAR: COLAB LAUNCHER + ACTIVE PINGGY URL + CONNECTION -->
+  <header class="topbar">
+    <div class="brand-row">
+      <div class="brand">
+        <span id="statusDot" class="brand-dot"></span>
+        <span>Comfy Studio</span><span id="updateBadge" class="badge hidden" style="cursor:pointer;">Update</span>
+      </div>
+      <div id="statusPill" class="status-pill">Not connected</div>
+    </div>
+
+    <div class="active-url-bar">
+      <span id="activeUrlDisplay" class="active-url-text">Not connected</span>
+    </div>
+
+    <div class="launch-row-v31">
+      <select id="runtimeSelect" aria-label="Runtime">
+        <option value="G4" selected>G4 (96GB)</option>
+        <option value="A100">A100 (40GB)</option>
+        <option value="L4">L4 (22GB)</option>
+      </select>
+      <button id="btnLaunchColab" class="btn-launch-gpu">🚀 Launch Colab GPU</button>
+    </div>
+    <div class="routing-mini">
+      <span id="routingLabel" class="badge badge-purple">Routing: G4</span>
+      <span id="liveGpuLabel" class="badge hidden"></span>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- ==================== TOOLS HUB (HOME TAB - v4.0.0) ==================== -->
+    <section id="tab-tools" class="tab-panel active">
+      <div class="v4-hub-hero">
+        <div class="v4-hub-title">Comfy Studio 4.0</div>
+        <div class="v4-hub-sub">Pick a tool to launch a focused GPU studio workspace</div>
+      </div>
+
+      <div class="v4-hub-section-label">🎬 Video Tools</div>
+      <div class="v4-tools-grid">
+        <button class="v4-tool-card" data-tool="i2v" type="button">
+          <div class="v4-tool-ico" style="background:linear-gradient(135deg,#7c3aed,#4f46e5);">🖼️→🎬</div>
+          <div class="v4-tool-name">Image → Video</div>
+          <div class="v4-tool-desc">Wan 2.2 I2V • Start + End Frame</div>
+        </button>
+        <button class="v4-tool-card" data-tool="t2v" type="button">
+          <div class="v4-tool-ico" style="background:linear-gradient(135deg,#2563eb,#06b6d4);">✍️→🎬</div>
+          <div class="v4-tool-name">Text → Video</div>
+          <div class="v4-tool-desc">Wan 2.2 / Wan 3.0 T2V</div>
+        </button>
+        <button class="v4-tool-card" data-tool="v2v" type="button">
+          <div class="v4-tool-ico" style="background:linear-gradient(135deg,#ec4899,#8b5cf6);">💃→🎬</div>
+          <div class="v4-tool-name">Video → Video</div>
+          <div class="v4-tool-desc">Wan-Animate-2 14B Motion</div>
+        </button>
+        <button class="v4-tool-card" data-tool="extend" type="button">
+          <div class="v4-tool-ico" style="background:linear-gradient(135deg,#10b981,#0d9488);">⏩</div>
+          <div class="v4-tool-name">Video Extend</div>
+          <div class="v4-tool-desc">+5s / +10s / +15s Seamless</div>
+        </button>
+        <button class="v4-tool-card" data-tool="merger" type="button">
+          <div class="v4-tool-ico" style="background:linear-gradient(135deg,#f59e0b,#ea580c);">🎞️</div>
+          <div class="v4-tool-name">Video Merger</div>
+          <div class="v4-tool-desc">Stitch 2–5 Clips into 1 MP4</div>
+        </button>
+        <button class="v4-tool-card" data-tool="lipsync" type="button">
+          <div class="v4-tool-ico" style="background:linear-gradient(135deg,#ef4444,#db2777);">🗣️</div>
+          <div class="v4-tool-name">LipSync</div>
+          <div class="v4-tool-desc">Character + Voice Audio</div>
+        </button>
+        <button class="v4-tool-card v4-tool-wide" data-tool="filmmaker" type="button">
+          <div class="v4-tool-ico" style="background:linear-gradient(135deg,#6366f1,#a855f7);">🎥</div>
+          <div class="v4-tool-name">Film Maker (Storyboard)</div>
+          <div class="v4-tool-desc">Multi-Scene 2-Character Cast + Server MP4 Stitch</div>
+        </button>
+      </div>
+
+      <div class="v4-hub-section-label">🖼️ Image Tools</div>
+      <div class="v4-tools-grid">
+        <button class="v4-tool-card" data-tool="t2i" type="button">
+          <div class="v4-tool-ico" style="background:linear-gradient(135deg,#8b5cf6,#3b82f6);">✨</div>
+          <div class="v4-tool-name">Text → Image</div>
+          <div class="v4-tool-desc">Z-Image Turbo BF16 / FLUX</div>
+        </button>
+        <button class="v4-tool-card" data-tool="editor" type="button">
+          <div class="v4-tool-ico" style="background:linear-gradient(135deg,#14b8a6,#22c55e);">🎨</div>
+          <div class="v4-tool-name">Image Editor</div>
+          <div class="v4-tool-desc">Ref Image + Edit + Denoise</div>
+        </button>
+        <button class="v4-tool-card" data-tool="faceswap" type="button">
+          <div class="v4-tool-ico" style="background:linear-gradient(135deg,#f43f5e,#f97316);">🎭</div>
+          <div class="v4-tool-name">Head &amp; Face Swap</div>
+          <div class="v4-tool-desc">1 Source Face → Targets</div>
+        </button>
+        <button class="v4-tool-card" data-tool="photoshoot" type="button">
+          <div class="v4-tool-ico" style="background:linear-gradient(135deg,#a855f7,#ec4899);">📸</div>
+          <div class="v4-tool-name">Photoshoot</div>
+          <div class="v4-tool-desc">Face Ref + Body Ref + Styles</div>
+        </button>
+        <button class="v4-tool-card" data-tool="collabs" type="button">
+          <div class="v4-tool-ico" style="background:linear-gradient(135deg,#06b6d4,#6366f1);">👥</div>
+          <div class="v4-tool-name">Collabs (2 Chars)</div>
+          <div class="v4-tool-desc">Character A + Character B</div>
+        </button>
+        <button class="v4-tool-card" data-tool="restore" type="button">
+          <div class="v4-tool-ico" style="background:linear-gradient(135deg,#eab308,#10b981);">💎</div>
+          <div class="v4-tool-name">Upscale &amp; Restore</div>
+          <div class="v4-tool-desc">Deblur + 2x/4K + Safe-Face</div>
+        </button>
+      </div>
+
+      <div class="v4-hub-section-label">⚡ Studio &amp; Power Tools</div>
+      <div class="v4-tools-grid">
+        <button class="v4-tool-card" data-tool="lora" type="button">
+          <div class="v4-tool-ico" style="background:linear-gradient(135deg,#7c3aed,#db2777);">🧩</div>
+          <div class="v4-tool-name">LoRA Effects</div>
+          <div class="v4-tool-desc">1-Tap Style &amp; Motion LoRAs</div>
+        </button>
+        <button class="v4-tool-card" data-tool="cloud" type="button">
+          <div class="v4-tool-ico" style="background:linear-gradient(135deg,#0ea5e9,#2563eb);">☁️</div>
+          <div class="v4-tool-name">Cloud API</div>
+          <div class="v4-tool-desc">ZenCreator • fal.ai • DashScope</div>
+        </button>
+        <button class="v4-tool-card v4-tool-wide" data-tool="grabber" type="button">
+          <div class="v4-tool-ico" style="background:linear-gradient(135deg,#ef4444,#f59e0b);">🔗</div>
+          <div class="v4-tool-name">Video URL Grabber</div>
+          <div class="v4-tool-desc">Universal 1,800+ Sites yt-dlp Grab + Save Video/Frame</div>
+        </button>
+      </div>
+    </section>
+
+    <!-- ==================== GENERATE / CREATE TAB ==================== -->
+    <section id="tab-generate" class="tab-panel">
+      <div id="v4ToolHeader" class="v4-tool-header">
+        <button id="btnBackToTools" class="btn-sm" type="button">← All Tools</button>
+        <div class="grow" style="min-width:0;">
+          <div id="v4ToolTitle" style="font-weight:900;font-size:15px;">🎬 Image → Video</div>
+          <div id="v4ToolSub" class="muted" style="font-size:11px;">Wan 2.2 I2V • Start + End Frame</div>
+        </div>
+        <button id="btnToggleParamsDrawer" class="btn-sm" type="button">⚙ Parameters</button>
+      </div>
+
+      <!-- Specialized v4 Tool Workspace Card (shown for Extend, Merger, LipSync, FaceSwap, Photoshoot, Collabs, Restore) -->
+      <div id="v4ToolWorkspaceCard" class="card hidden"></div>
+      <!-- Model & Preset Selector -->
+      <div class="card">
+        <div class="card-title">
+          <span>Model &amp; Presets</span>
+          <button id="btnOpenStoryboard" class="btn-sm">🎬 Storyboard</button>
+          <button id="btnOpenCloudModels" class="btn-sm btn-emerald">☁ Cloud API</button>
+          <button id="btnOpenAddModel" class="btn-sm btn-primary">+ Add Model</button>
+        </div>
+
+        <div class="mb-8">
+          <label for="modelSelect">Active Model</label>
+          <select id="modelSelect"></select>
+        </div>
+
+        <div id="wanAnimateBar" class="mb-8 hidden">
+          <div class="ref-strip" style="margin-bottom:6px;">
+            <div class="grow">
+              <div style="font-weight:700;font-size:12px;">Wan-Animate-2 14B (Video-to-Video / Motion Transfer)</div>
+              <div id="drivingVideoLabel" class="muted" style="font-size:11px;">Pick a Driving Reference Video below or pull from Video Ref</div>
+            </div>
+            <button id="btnCopyWanAnimateCmd" class="btn-sm btn-primary">📋 Colab Download</button>
+          </div>
+          <div class="row">
+            <button id="btnPickDrivingVideo" class="btn-sm btn-emerald grow">🎥 Pick Driving Video</button>
+            <button id="btnPullDrivingVideo" class="btn-sm">🎬 From Video Ref</button>
+            <button id="btnClearDrivingVideo" class="btn-sm btn-danger hidden">✕</button>
+            <input id="drivingVideoInput" type="file" accept="video/*" class="hidden" />
+          </div>
+        </div>
+
+        <div id="fluxQuantRow" class="mb-8 hidden">
+          <label for="fluxFileSelect">FLUX.1 dev File</label>
+          <select id="fluxFileSelect">
+            <option value="flux1-dev.safetensors">flux1-dev.safetensors (UNETLoader)</option>
+            <option value="flux1-dev-Q5_K_S.gguf">flux1-dev-Q5_K_S.gguf (UnetLoaderGGUF)</option>
+          </select>
+        </div>
+
+        <div class="row">
+          <select id="presetSelect" class="grow">
+            <option value="">-- Load Saved Preset --</option>
+          </select>
+          <button id="btnSavePreset" class="btn-sm btn-emerald">💾 Save Preset</button>
+          <button id="btnDelPreset" class="btn-sm btn-danger">✕</button>
+        </div>
+      </div>
+
+      <!-- Prompt & Character/Ref Attachment -->
+      <div class="card">
+        <div class="card-title">
+          <span>Prompt &amp; Reference</span>
+          <span id="learnedStyleBadge" class="badge hidden">🧠 Style Auto-Applied</span>
+        </div>
+
+        <div class="ref-strip">
+          <img id="refThumb" class="ref-thumb hidden" alt="ref" />
+          <div class="grow" style="min-width:0;">
+            <div id="refLabel" style="font-weight:700;font-size:12px;">No character or reference attached</div>
+            <div id="refSub" class="muted" style="font-size:11px;">Pick a photo, Character, or Video Frame</div>
+          </div>
+          <button id="btnPickRefPhoto" class="btn-sm">📷 Photo</button>
+          <button id="btnPickRefVideo" class="btn-sm btn-primary">🎬 Video</button>
+          <button id="btnClearRef" class="btn-sm btn-danger hidden">✕</button>
+          <input id="refPhotoInput" type="file" accept="image/*" class="hidden" />
+          <input id="refVideoInput" type="file" accept="video/*" class="hidden" />
+        </div>
+        <div id="refVideoPill" class="ref-video-pill hidden">
+          <video id="refVideoPreview" muted playsinline></video>
+          <span id="refVideoPillLabel" class="grow">Driving video attached</span>
+          <button id="btnRemoveRefVideo" class="btn-sm btn-danger">Remove</button>
+        </div>
+        <div class="row mb-8">
+          <input id="refImageUrlInput" type="url" class="grow" placeholder="Paste photo / image URL" />
+          <button id="btnLoadRefImageUrl" class="btn-sm btn-primary">Load URL</button>
+        </div>
+
+        <div id="endFrameSection" class="mb-8">
+          <label>End Frame (Last Frame — Optional Keyframe)</label>
+          <div class="ref-strip" style="margin-bottom:6px;">
+            <img id="endFrameThumb" class="ref-thumb hidden" alt="end frame" />
+            <div class="grow" style="min-width:0;">
+              <div id="endFrameLabel" style="font-weight:700;font-size:12px;">No End Frame set</div>
+              <div class="muted" style="font-size:11px;">First + Last Frame keyframing for Wan 2.2 &amp; Wan 3.0</div>
+            </div>
+            <button id="btnPickEndFrame" class="btn-sm">📷 End</button>
+            <button id="btnClearEndFrame" class="btn-sm btn-danger hidden">✕</button>
+            <input id="endFrameInput" type="file" accept="image/*" class="hidden" />
+          </div>
+          <div class="row">
+            <input id="endFrameUrlInput" type="url" class="grow" placeholder="Paste End Frame image URL" />
+            <button id="btnLoadEndFrameUrl" class="btn-sm">Load End URL</button>
+          </div>
+        </div>
+
+        <div class="mb-8">
+          <div class="row mb-8" style="justify-content:space-between;">
+            <label for="promptInput" style="margin:0;">Prompt</label>
+            <div class="row" style="gap:4px;">
+              <button id="btnEnhancePrompt" class="btn-sm btn-primary">✨ Enhance Prompt</button>
+              <button id="btnUndoPrompt" class="btn-sm hidden">↩ Undo</button>
+            </div>
+          </div>
+          <textarea id="promptInput" placeholder="Describe your image or video scene..."></textarea>
+        </div>
+
+        <div>
+          <div class="row mb-8" style="justify-content:space-between;">
+            <label for="negPromptInput" style="margin:0;">Negative Prompt</label>
+            <select id="negPresetSelect" style="width:auto;padding:4px 8px;font-size:11px;">
+              <option value="">-- Negative Preset --</option>
+              <option value="cinematic">Cinematic Clean</option>
+              <option value="portrait">Photoreal Portrait</option>
+              <option value="anime">Anime / Art</option>
+              <option value="video">Smooth Video Anti-Flicker</option>
+            </select>
+          </div>
+          <textarea id="negPromptInput" style="min-height:48px;" placeholder="blurry, low quality, distorted, watermark..."></textarea>
+        </div>
+      </div>
+
+      <!-- Editable Generation Variables -->
+      <div class="card">
+        <div class="card-title">
+          <span>Generation Variables</span>
+          <span id="resBadge" class="badge badge-purple">832 × 480</span>
+        </div>
+
+        <label>Quality Preset</label>
+        <div id="qualityPills" class="pill-group mb-8">
+          <button class="pill active" data-q="480p">Fast 480p</button>
+          <button class="pill" data-q="720p">Balanced 720p</button>
+          <button class="pill" data-q="1080p">High 1080p</button>
+        </div>
+
+        <label>Aspect Ratio</label>
+        <div id="aspectPills" class="pill-group mb-8">
+          <button class="pill" data-ar="1:1">1:1</button>
+          <button class="pill" data-ar="9:16">9:16</button>
+          <button class="pill active" data-ar="16:9">16:9</button>
+          <button class="pill" data-ar="3:4">3:4</button>
+        </div>
+
+        <div class="grid-2 mb-8">
+          <div>
+            <label for="widthInput">Width (px)</label>
+            <input id="widthInput" type="number" min="256" max="2048" step="16" value="832" />
+          </div>
+          <div>
+            <label for="heightInput">Height (px)</label>
+            <input id="heightInput" type="number" min="256" max="2048" step="16" value="480" />
+          </div>
+        </div>
+
+        <!-- Video Controls -->
+        <div id="videoVarsSection">
+          <div id="durationPills" class="pill-group mb-8">
+            <button class="pill" data-sec="5">5s</button>
+            <button class="pill" data-sec="10">10s</button>
+            <button class="pill" data-sec="30">30s</button>
+            <button class="pill" data-sec="60">60s</button>
+            <button class="pill" data-sec="90">90s</button>
+            <button class="pill" data-sec="120">120s</button>
+          </div>
+          <div class="grid-2 mb-8">
+            <div>
+              <label for="chunkLengthInput">Clip Chunk Length (seconds)</label>
+              <input id="chunkLengthInput" type="number" min="2" max="15" step="0.5" value="5" />
+            </div>
+            <div>
+              <label>Auto-Chain</label>
+              <div id="chainPlanLabel" class="badge badge-purple" style="display:block;padding:8px;">Single clip</div>
+            </div>
+          </div>
+          <div id="cloudVideoOpts" class="hidden mb-8">
+            <div class="toggle-row">
+              <div>
+                <div style="font-weight:700;font-size:13px;">Cloud Audio</div>
+                <div class="muted" style="font-size:11px;">Wan 3.0 audio ON / OFF</div>
+              </div>
+              <label class="switch">
+                <input id="cloudAudioToggle" type="checkbox" checked />
+                <span class="switch-slider"></span>
+              </label>
+            </div>
+          </div>
+          <div class="slider-row">
+            <div class="slider-head">
+              <label for="durationInput">Video Length (seconds)</label>
+              <span id="frameCountLabel" class="badge">73 frames (4k+1)</span>
+            </div>
+            <div class="slider-ctrl">
+              <input id="durationSlider" type="range" min="2" max="180" step="1" value="3" />
+              <input id="durationInput" type="number" min="2" max="180" step="0.5" value="3" />
+            </div>
+          </div>
+
+          <div class="grid-2 mb-8">
+            <div>
+              <label for="fpsSelect">FPS</label>
+              <select id="fpsSelect">
+                <option value="16">16 FPS (Fast)</option>
+                <option value="24" selected>24 FPS (Cinematic)</option>
+                <option value="30">30 FPS</option>
+              </select>
+            </div>
+            <div>
+              <label for="videoNodeSelect">Video Output Node</label>
+              <select id="videoNodeSelect">
+                <option value="SaveWEBM" selected>SaveWEBM (Built-in)</option>
+                <option value="SaveAnimatedWEBP">SaveAnimatedWEBP</option>
+                <option value="VHS_VideoCombine">VHS_VideoCombine (MP4)</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- Sampling Controls -->
+        <div class="slider-row">
+          <div class="slider-head"><label for="stepsInput">Steps</label></div>
+          <div class="slider-ctrl">
+            <input id="stepsSlider" type="range" min="1" max="60" step="1" value="20" />
+            <input id="stepsInput" type="number" min="1" max="100" step="1" value="20" />
+          </div>
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-head"><label for="cfgInput">CFG / Guidance</label></div>
+          <div class="slider-ctrl">
+            <input id="cfgSlider" type="range" min="1" max="15" step="0.1" value="5.0" />
+            <input id="cfgInput" type="number" min="0.5" max="20" step="0.1" value="5.0" />
+          </div>
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-head"><label for="denoiseInput">Denoise Strength (Img2Img / Ref)</label></div>
+          <div class="slider-ctrl">
+            <input id="denoiseSlider" type="range" min="0.1" max="1.0" step="0.05" value="1.0" />
+            <input id="denoiseInput" type="number" min="0.1" max="1.0" step="0.05" value="1.0" />
+          </div>
+        </div>
+
+        <div class="grid-2 mb-8">
+          <div>
+            <label for="samplerSelect">Sampler</label>
+            <select id="samplerSelect">
+              <option value="euler" selected>euler</option>
+              <option value="euler_ancestral">euler_ancestral</option>
+              <option value="dpmpp_2m">dpmpp_2m</option>
+              <option value="dpmpp_2m_sde">dpmpp_2m_sde</option>
+              <option value="dpmpp_3m_sde">dpmpp_3m_sde</option>
+              <option value="uni_pc">uni_pc</option>
+              <option value="res_multistep">res_multistep</option>
+              <option value="lcm">lcm</option>
+            </select>
+          </div>
+          <div>
+            <label for="schedulerSelect">Scheduler</label>
+            <select id="schedulerSelect">
+              <option value="simple" selected>simple</option>
+              <option value="normal">normal</option>
+              <option value="beta">beta</option>
+              <option value="sgm_uniform">sgm_uniform</option>
+              <option value="karras">karras</option>
+              <option value="exponential">exponential</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div>
+            <label for="seedInput">Seed (-1 = Random)</label>
+            <div class="row">
+              <input id="seedInput" type="number" value="-1" class="grow" />
+              <button id="btnRandomSeed" class="btn-sm">🎲</button>
+            </div>
+          </div>
+          <div>
+            <label for="batchInput">Batch Count</label>
+            <input id="batchInput" type="number" min="1" max="4" value="1" />
+          </div>
+        </div>
+      </div>
+
+      <!-- CAMERA DIRECTION & MOTION INTENSITY -->
+      <div class="card" id="cameraCard">
+        <div class="card-title">
+          <span>Camera Direction &amp; Motion</span>
+          <span id="motionBadge" class="badge badge-purple">Motion 5 / 10</span>
+        </div>
+        <div id="cameraChips" class="pill-group mb-8">
+          <button class="pill active" data-cam="Static Lock" data-cls="cam-static" data-arrow="● Static Lock">Static Lock</button>
+          <button class="pill" data-cam="Pan Left" data-cls="cam-pan-left" data-arrow="← Pan Left">Pan Left</button>
+          <button class="pill" data-cam="Pan Right" data-cls="cam-pan-right" data-arrow="→ Pan Right">Pan Right</button>
+          <button class="pill" data-cam="Zoom In" data-cls="cam-zoom-in" data-arrow="⊕ Zoom In">Zoom In</button>
+          <button class="pill" data-cam="Zoom Out" data-cls="cam-zoom-out" data-arrow="⊖ Zoom Out">Zoom Out</button>
+          <button class="pill" data-cam="Dolly In" data-cls="cam-dolly-in" data-arrow="▲ Dolly In">Dolly In</button>
+          <button class="pill" data-cam="Orbit" data-cls="cam-orbit" data-arrow="↻ Orbit">Orbit</button>
+          <button class="pill" data-cam="Tilt Up" data-cls="cam-tilt-up" data-arrow="↑ Tilt Up">Tilt Up</button>
+          <button class="pill" data-cam="Drone Aerial" data-cls="cam-drone" data-arrow="↗ Drone Aerial">Drone Aerial</button>
+          <button class="pill" data-cam="Handheld" data-cls="cam-handheld" data-arrow="〰 Handheld">Handheld</button>
+        </div>
+        <div class="slider-row" style="margin-bottom:0;">
+          <div class="slider-head"><label for="motionInput">Motion Intensity (1 Subtle → 10 Dynamic)</label></div>
+          <div class="slider-ctrl">
+            <input id="motionSlider" type="range" min="1" max="10" step="1" value="5" />
+            <input id="motionInput" type="number" min="1" max="10" step="1" value="5" />
+          </div>
+        </div>
+      </div>
+
+      <!-- QUICK PREVIEW PANEL (LIVE ANIMATED VIEWFINDER + 2-SEC DRAFT + WS DENOISE + ASSEMBLED PROMPT) -->
+      <div class="card" id="quickPreviewCard">
+        <div class="card-title">
+          <span>Quick Preview &amp; Live Viewfinder</span>
+          <span id="wsLiveBadge" class="badge">WS Ready</span>
+        </div>
+        <div class="vf-stage">
+          <div id="vfMedia" class="vf-media cam-static">
+            <div id="vfPlaceholder" class="vf-grid-art">STUDIO VIEWFINDER</div>
+          </div>
+          <div class="vf-crosshair"></div>
+          <div class="vf-overlay-top">
+            <span id="vfModeBadge" class="vf-badge">Live Camera Preview</span>
+            <span id="vfStepBadge" class="vf-badge hidden">Step 0/0</span>
+            <button id="btnVfFullscreen" class="btn-sm vf-fs-btn" type="button">⛶ Fullscreen</button>
+          </div>
+          <span class="vf-corner tl"></span><span class="vf-corner tr"></span><span class="vf-corner bl"></span><span class="vf-corner br"></span>
+          <div id="vfArrowBadge" class="vf-arrow">● Static Lock • Motion 5/10</div>
+        </div>
+        <div class="grid-2">
+          <button id="btnDraftPreview" class="btn-primary">⚡ 2-Sec Draft Preview</button>
+          <button id="btnUseDraftStart" class="btn-emerald" disabled>🎬 Use Draft as Start Frame</button>
+        </div>
+        <details open class="mt-8">
+          <summary style="cursor:pointer;font-size:12px;font-weight:700;color:#c7d2fe;">Live Assembled Prompt Preview</summary>
+          <div id="assembledPromptBox" class="assembled-preview">Type a prompt above to see the live assembled prompt...</div>
+        </details>
+      </div>
+
+      <!-- A/B SEED GRID COMPARE -->
+      <div class="card" id="abCompareCard">
+        <div class="card-title">
+          <span>A/B Seed Grid Compare</span>
+          <div id="abModePills" class="pill-group">
+            <button class="pill active" data-ab="1">1x</button>
+            <button class="pill" data-ab="2">2x Grid</button>
+            <button class="pill" data-ab="4">4x Grid</button>
+          </div>
+        </div>
+        <div id="abGridWrap" class="ab-grid hidden"></div>
+      </div>
+
+      <!-- BIG PROMINENT START BUTTON + AUTO-SAVE -->
+      <div class="card">
+        <div class="toggle-row">
+          <div>
+            <div style="font-weight:700;font-size:13px;">Auto-Save to Phone</div>
+            <div class="muted" style="font-size:11px;">Automatically saves every output to Pictures/Movies</div>
+          </div>
+          <label class="switch">
+            <input id="autoSaveToggle" type="checkbox" checked />
+            <span class="switch-slider"></span>
+          </label>
+        </div>
+
+        <div id="startInlineAlert" class="start-alert hidden"></div>
+        <div class="row">
+          <button id="btnStartGen" class="btn-start grow">▶ START</button>
+          <button id="btnStopGen" class="btn-danger hidden" style="padding:15px 14px;">⏹ Stop</button>
+          <button id="btnStopChain" class="btn-danger hidden" style="padding:15px 14px;">⏹ Stop Chain</button>
+        </div>
+
+        <div id="progressBox" class="progress-box hidden">
+          <div id="progressText">Ready</div>
+          <div class="progress-bar-wrap">
+            <div id="progressBar" class="progress-bar"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Chained clips gallery -->
+      <div id="chainGalleryCard" class="card hidden">
+        <div class="card-title">
+          <span>Chained Clip Sequence</span>
+          <span id="chainGalleryMeta" class="muted"></span>
+        </div>
+        <div id="chainGallery"></div>
+        <div class="grid-2 mt-8">
+          <button id="btnCopyStitch" class="btn-primary">📋 Copy Stitch Command (ffmpeg)</button>
+          <button id="btnDownloadAllClips" class="btn-emerald">💾 Download All Clips</button>
+        </div>
+      </div>
+
+      <!-- Output Card -->
+      <div id="outputCard" class="card hidden">
+        <div class="card-title">
+          <span>Generated Output</span>
+          <span id="outputMeta" class="muted"></span>
+        </div>
+        <div id="outputMediaWrap"></div>
+        <div class="grid-2 mt-8">
+          <button id="btnSaveOutput" class="btn-emerald">💾 Save to Phone</button>
+          <button id="btnUseOutputRef" class="btn-primary">🔄 Use as Ref</button>
+        </div>
+        <div class="grid-2 mt-8">
+          <button id="btnLikeOutput">👍 Like (Learn)</button>
+          <button id="btnDislikeOutput" class="btn-danger">👎 Dislike</button>
+        </div>
+        <div id="postProcessBar" class="mt-8">
+          <label>Post-Processing (Colab Server)</label>
+          <div class="grid-2">
+            <button id="btnPpUpscale" class="btn-sm btn-primary">🔍 Upscale 2x</button>
+            <button id="btnPpFaceFix" class="btn-sm btn-primary">✨ Face Fix</button>
+            <button id="btnPpSmooth60" class="btn-sm btn-emerald">🎞 60 FPS Smooth</button>
+            <button id="btnPpAddAudio" class="btn-sm btn-emerald">🔊 Add Audio</button>
+          </div>
+          <input id="ppAudioInput" type="file" accept="audio/*" class="hidden" />
+          <div id="ppStatus" class="muted mt-8"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== GALLERY TAB (MY GENERATIONS - v4.0.0) ==================== -->
+    <section id="tab-gallery" class="tab-panel">
+      <div class="card">
+        <div class="card-title">
+          <span>🖼️ My Generations</span>
+          <div class="row" style="gap:6px;">
+            <span id="v4GalleryCount" class="badge">0</span>
+            <button id="btnRefreshGallery" class="btn-sm" type="button">↻</button>
+          </div>
+        </div>
+        <div class="muted mb-8" style="font-size:11px;">Tap any item for 1-tap Send-To handoffs (I2V, Face Swap, 4K Upscale, AI Audio, LipSync, Extend, Like, Save)</div>
+        <div id="v4GalleryGrid" class="v4-gallery-grid"></div>
+      </div>
+      <div id="v4GalleryActionSheet" class="card hidden">
+        <div class="card-title">
+          <span id="v4SheetTitle">Selected Item</span>
+          <button id="btnCloseGallerySheet" class="btn-sm" type="button">✕</button>
+        </div>
+        <div id="v4SheetPreview" class="mb-8"></div>
+        <div class="v4-handoff-grid">
+          <button id="btnSendI2V" class="btn-sm btn-primary" type="button">→ I2V</button>
+          <button id="btnSendFaceSwap" class="btn-sm" type="button">→ Face Swap</button>
+          <button id="btnSendUpscale" class="btn-sm" type="button">→ Upscale 4K</button>
+          <button id="btnSendAiAudio" class="btn-sm btn-primary" type="button">→ AI Audio</button>
+          <button id="btnSendLipSync" class="btn-sm" type="button">→ LipSync</button>
+          <button id="btnSendExtend" class="btn-sm" type="button">→ Extend +5s</button>
+          <button id="btnSendLike" class="btn-sm btn-emerald" type="button">👍 Like</button>
+          <button id="btnSendSave" class="btn-sm btn-emerald" type="button">💾 Save</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== CHARACTERS TAB ==================== -->
+    <section id="tab-characters" class="tab-panel">
+      <div class="card">
+        <div class="card-title">
+          <span>👥 Cast &amp; Collabs</span>
+          <button id="btnOpenCollabFromCast" class="btn-sm btn-primary" type="button">👥 2-Char Collab</button>
+        </div>
+        <div class="muted" style="font-size:11px;">Save characters below, then combine any 2 characters in Collabs or Film Maker.</div>
+      </div>
+      <div class="card">
+        <div class="card-title">
+          <span>Character Library (IndexedDB)</span>
+          <button id="btnOpenLoraHelper" class="btn-sm btn-primary">🧠 Train LoRA</button>
+        </div>
+
+        <div class="mb-8">
+          <label for="charNameInput">Character Name</label>
+          <input id="charNameInput" type="text" placeholder="e.g. Cyber Mars" />
+        </div>
+        <div class="mb-8">
+          <label for="charAnchorInput">Appearance / Prompt Anchor</label>
+          <textarea id="charAnchorInput" placeholder="Describe face, hair, tattoos, clothing, lighting style..."></textarea>
+        </div>
+        <div class="grid-2 mb-8">
+          <div>
+            <label for="charLoraInput">Optional LoRA Filename</label>
+            <input id="charLoraInput" type="text" placeholder="my_char.safetensors" />
+          </div>
+          <div>
+            <label for="charLoraStrength">LoRA Strength</label>
+            <input id="charLoraStrength" type="number" min="0.1" max="1.5" step="0.05" value="0.85" />
+          </div>
+        </div>
+
+        <div class="mb-8">
+          <label>Reference Photos (1+)</label>
+          <div class="row">
+            <button id="btnPickCharPhotos" class="btn-sm">📷 Pick Photos from Gallery</button>
+            <span id="charPhotosCount" class="muted">0 selected</span>
+          </div>
+          <input id="charPhotosInput" type="file" accept="image/*" multiple class="hidden" />
+          <div class="row mt-8">
+            <input id="charPhotoUrlInput" type="url" class="grow" placeholder="Add photo by URL" />
+            <button id="btnAddCharPhotoUrl" class="btn-sm btn-primary">Add Photo by URL</button>
+          </div>
+          <div id="charPhotoPreview" class="chip-list mt-8"></div>
+        </div>
+
+        <div class="row">
+          <button id="btnSaveChar" class="btn-emerald grow">💾 Save Character</button>
+          <button id="btnCancelCharEdit" class="btn-sm hidden">Cancel</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>Saved Characters</span><span id="charTotalBadge" class="badge">0</span></div>
+        <div id="charList"></div>
+      </div>
+    </section>
+
+    <!-- ==================== VIDEO REFERENCE TAB ==================== -->
+    <section id="tab-videoref" class="tab-panel">
+      <div class="row mb-8"><button id="btnVideoRefBackTools" class="btn-sm" type="button">← All Tools</button><span class="muted" style="font-size:12px;">Universal 1,800+ Site Video Grabber</span></div>
+      <div class="card">
+        <div class="card-title"><span>Internet &amp; Local Video Reference</span></div>
+        <div class="mb-8">
+          <label for="videoUrlInput">Video URL or Webpage Link (MP4, WebM, YouTube, TikTok, X)</label>
+          <input id="videoUrlInput" type="url" placeholder="https://..." />
+        </div>
+        <div class="grid-2 mb-8">
+          <button id="btnFetchVideoUrl" class="btn-primary">🌐 Fetch from URL</button>
+          <button id="btnPickLocalVideo" class="btn-emerald">📱 Pick Video from Phone</button>
+          <input id="localVideoInput" type="file" accept="video/*" class="hidden" />
+        </div>
+        <div id="videoRefStatus" class="muted"></div>
+
+        <div id="videoPlayerWrap" class="hidden mt-8">
+          <video id="refVideoPlayer" class="output-media" controls playsinline crossorigin="anonymous"></video>
+          <div class="grid-2 mt-8">
+            <button id="btnCaptureFrame" class="btn-emerald">📸 Capture Frame</button>
+            <button id="btnAutoGrab4" class="btn-primary">🎞️ Auto-Grab 4 Frames</button>
+          </div>
+          <button id="btnSaveRefVideo" class="btn-emerald mt-8" style="width:100%;">💾 Save Video to Phone</button>
+          <div id="videoGrabTip" class="muted mt-8"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>Captured Reference Frames</span>
+          <button id="btnClearFrames" class="btn-sm btn-danger">Clear</button>
+        </div>
+        <div id="capturedFramesGrid" class="frames-grid"></div>
+        <div id="framesEmpty" class="muted">No frames captured yet. Fetch a URL or pick a video above.</div>
+      </div>
+    </section>
+
+    <!-- ==================== LEARNING & BACKUP TAB ==================== -->
+    <section id="tab-learning" class="tab-panel">
+      <div class="card">
+        <div class="card-title"><span>Style &amp; Preference Learning</span></div>
+        <div class="toggle-row">
+          <div>
+            <div style="font-weight:700;font-size:13px;">Auto-Apply Learned Style</div>
+            <div class="muted" style="font-size:11px;">Appends top liked tokens &amp; avoids disliked tokens</div>
+          </div>
+          <label class="switch">
+            <input id="autoStyleToggle" type="checkbox" checked />
+            <span class="switch-slider"></span>
+          </label>
+        </div>
+
+        <div class="mb-8">
+          <label>Top Liked Style Tokens</label>
+          <div id="likedTokensList" class="chip-list mb-8"></div>
+          <div class="row">
+            <input id="addLikedTokenInput" type="text" placeholder="Add liked style token..." class="grow" />
+            <button id="btnAddLikedToken" class="btn-sm btn-emerald">+ Add</button>
+          </div>
+        </div>
+
+        <div class="mb-8">
+          <label>Disliked Tokens (Auto-Avoid in Negative Prompt)</label>
+          <div id="dislikedTokensList" class="chip-list mb-8"></div>
+          <div class="row">
+            <input id="addDislikedTokenInput" type="text" placeholder="Add disliked token..." class="grow" />
+            <button id="btnAddDislikedToken" class="btn-sm btn-danger">+ Add</button>
+          </div>
+        </div>
+
+        <div id="favSettingsBox" class="muted"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>Custom Models</span>
+          <button id="btnOpenCloudModels2" class="btn-sm btn-emerald">☁ Cloud API</button>
+          <button id="btnOpenAddModel2" class="btn-sm btn-primary">+ Add Model</button>
+        </div>
+        <div id="customModelsList"></div>
+      </div>
+
+      
+            <div class="card" id="v4LoraLibraryCard">
+        <div class="card-title">
+          <span>🧩 LoRA Effects Library</span>
+          <span class="badge badge-purple">1-Tap Apply</span>
+        </div>
+        <div class="muted mb-8" style="font-size:11px;">Tap any LoRA card to auto-fill trigger words &amp; LoRA settings in Create, or copy its Colab wget install command.</div>
+        <div id="v4LoraGrid" class="v4-lora-grid"></div>
+      </div>
+
+      <div class="card" id="cloudModelsCard">
+        <div class="card-title">
+          <span>Cloud API Models</span>
+          <button id="btnOpenCloudModels3" class="btn-sm btn-emerald">Manage</button>
+        </div>
+        <div id="cloudModelsSummary" class="muted">Wan 3.0 presets ready — paste an API key to use them.</div>
+      </div>
+
+      <div class="card" id="updatesCard">
+        <div class="card-title">
+          <span>App Updates</span>
+          <span id="appVersionLabel" class="badge">v4.0.1 (build 8)</span>
+        </div>
+        <div class="mb-8">
+          <label for="updateFeedInput">Update Feed URL (GitHub Releases API or update.json)</label>
+          <input id="updateFeedInput" type="url" placeholder="https://api.github.com/repos/owner/repo/releases/latest" />
+        </div>
+        <div class="toggle-row">
+          <div>
+            <div style="font-weight:700;font-size:13px;">Auto-Check on Startup</div>
+            <div class="muted" style="font-size:11px;">Checks the saved feed when the app opens</div>
+          </div>
+          <label class="switch">
+            <input id="autoCheckUpdateToggle" type="checkbox" checked />
+            <span class="switch-slider"></span>
+          </label>
+        </div>
+        <div class="grid-2 mb-8">
+          <button id="btnCheckUpdate" class="btn-primary">Check for Update Now</button>
+          <button id="btnInstallUpdate" class="btn-emerald" disabled>Install Update</button>
+        </div>
+        <div id="updateStatus" class="muted">No update checked yet.</div>
+        <div class="progress-bar-wrap">
+          <div id="updateProgressBar" class="progress-bar"></div>
+        </div>
+        <div id="updateNotes" class="code-box hidden mt-8"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>Backup &amp; Restore</span></div>
+        <div class="toggle-row">
+          <div>
+            <div style="font-weight:700;font-size:13px;">Include Cloud API Keys in Backup</div>
+            <div class="muted" style="font-size:11px;">Off by default so keys stay on this phone</div>
+          </div>
+          <label class="switch">
+            <input id="backupIncludeKeysToggle" type="checkbox" />
+            <span class="switch-slider"></span>
+          </label>
+        </div>
+        <div class="grid-2 mb-8">
+          <button id="btnExportBackup" class="btn-emerald">💾 Export Backup (.json)</button>
+          <button id="btnImportBackup" class="btn-primary">📂 Import Backup</button>
+          <input id="importBackupInput" type="file" accept=".json,application/json" class="hidden" />
+        </div>
+        <button id="btnResetLearning" class="btn-danger" style="width:100%;">🗑️ Reset Learning Memory</button>
+      </div>
+
+
+      <details class="card" id="advancedConnection">
+        <summary style="cursor:pointer;font-weight:800;color:#c7d2fe;">Advanced / Manual Connection</summary>
+        <div class="mt-8">
+          <label for="serverUrlInput">ComfyUI / Pinggy URL</label>
+          <input id="serverUrlInput" type="url" placeholder="https://xxxx.run.pinggy-free.link" />
+          <div class="grid-2 mt-8">
+            <button id="btnTestConn" class="btn-sm">Test</button>
+            <button id="btnCheckModels" class="btn-sm">Models</button>
+            <button id="btnCopySetup" class="btn-sm">📋 Copy Setup Cell</button>
+            <button id="btnPasteConnect" class="btn-emerald btn-sm">⚡ Paste &amp; Connect</button>
+          </div>
+          <button id="btnCopyActiveUrl" class="btn-sm mt-8" style="width:100%;">📋 Copy URL</button>
+        </div>
+      </details>
+
+      <div class="card">
+        <div class="card-title"><span>Recent Generation History</span><span id="historyCountBadge" class="badge">0</span></div>
+        <div id="historyList"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- BOTTOM NAVIGATION -->
+  <nav class="bottom-nav bottom-nav-5">
+    <button class="nav-btn active" data-tab="tools"><span class="ico">🏠</span><span>Tools</span></button>
+    <button class="nav-btn" data-tab="generate"><span class="ico">⚡</span><span>Create</span></button>
+    <button class="nav-btn" data-tab="gallery"><span class="ico">🖼</span><span>Gallery</span></button>
+    <button class="nav-btn" data-tab="characters"><span class="ico">👤</span><span>Cast</span></button>
+    <button class="nav-btn" data-tab="learning"><span class="ico">🧠</span><span>Studio</span></button>
+  </nav>
+
+  <!-- ==================== MODAL: INSTALLED MODELS ==================== -->
+  <div id="modelsModal" class="modal-backdrop">
+    <div class="modal-sheet">
+      <div class="card-title">
+        <span>Live ComfyUI Server Models</span>
+        <button class="btn-sm" onclick="closeModal('modelsModal')">✕</button>
+      </div>
+      <div id="liveModelsBody" class="muted">Checking server...</div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: ADD CUSTOM MODEL ==================== -->
+  <div id="addModelModal" class="modal-backdrop">
+    <div class="modal-sheet">
+      <div class="card-title">
+        <span id="addModelTitle">Add Custom Model</span>
+        <button class="btn-sm" onclick="closeModal('addModelModal')">✕</button>
+      </div>
+      <div class="mb-8">
+        <label for="cmName">Display Name</label>
+        <input id="cmName" type="text" placeholder="e.g. Wan 2.2 14B High / Pony Realism" />
+      </div>
+      <div class="grid-2 mb-8">
+        <div>
+          <label for="cmType">Type</label>
+          <select id="cmType">
+            <option value="image">Image</option>
+            <option value="video">Video (Wan)</option>
+          </select>
+        </div>
+        <div>
+          <label for="cmLoader">Loader</label>
+          <select id="cmLoader">
+            <option value="UNETLoader">UNETLoader (diffusion_models)</option>
+            <option value="CheckpointLoaderSimple">CheckpointLoaderSimple (checkpoints)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="mb-8">
+        <label for="cmUnet">UNET / Checkpoint Filename</label>
+        <input id="cmUnet" type="text" placeholder="model_name.safetensors" list="liveUnetDatalist" />
+        <datalist id="liveUnetDatalist"></datalist>
+      </div>
+
+      <div class="grid-2 mb-8">
+        <div>
+          <label for="cmClip">Text Encoder Filename (optional for Checkpoint)</label>
+          <input id="cmClip" type="text" placeholder="qwen_3_4b.safetensors" list="liveClipDatalist" />
+          <datalist id="liveClipDatalist"></datalist>
+        </div>
+        <div>
+          <label for="cmClipType">CLIP Type</label>
+          <select id="cmClipType">
+            <option value="lumina2">lumina2</option>
+            <option value="wan">wan</option>
+            <option value="flux">flux</option>
+            <option value="sd3">sd3</option>
+            <option value="stable_diffusion">stable_diffusion</option>
+            <option value="sdxl">sdxl</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="mb-8">
+        <label for="cmVae">VAE Filename (optional for Checkpoint)</label>
+        <input id="cmVae" type="text" placeholder="ae.safetensors" list="liveVaeDatalist" />
+        <datalist id="liveVaeDatalist"></datalist>
+      </div>
+
+      <div class="grid-2 mb-8">
+        <div>
+          <label for="cmSteps">Default Steps</label>
+          <input id="cmSteps" type="number" min="1" max="80" value="20" />
+        </div>
+        <div>
+          <label for="cmCfg">Default CFG</label>
+          <input id="cmCfg" type="number" min="0.5" max="15" step="0.1" value="3.5" />
+        </div>
+      </div>
+
+      <div class="mb-8">
+        <label for="cmHfUrl">Optional Hugging Face Download URL</label>
+        <input id="cmHfUrl" type="url" placeholder="https://huggingface.co/.../resolve/main/model.safetensors" />
+        <div class="row mt-8">
+          <button id="btnCopyModelWget" class="btn-sm btn-primary grow">📋 Copy Colab wget Command</button>
+        </div>
+      </div>
+
+      <div class="row">
+        <button id="btnSaveCustomModel" class="btn-emerald grow">💾 Save Custom Model</button>
+        <button class="btn-sm" onclick="closeModal('addModelModal')">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: TRAIN LORA HELPER ==================== -->
+  <div id="loraModal" class="modal-backdrop">
+    <div class="modal-sheet">
+      <div class="card-title">
+        <span>Train Character LoRA on Colab A100</span>
+        <button class="btn-sm" onclick="closeModal('loraModal')">✕</button>
+      </div>
+      <p class="muted">Upload 10–20 photos of your character into <code>/content/lora_dataset</code> in Colab, then paste this 1-cell trainer into a new Colab cell. Once trained, copy the saved <code>.safetensors</code> filename into your character card!</p>
+      <div id="loraColabCode" class="code-box"></div>
+      <div class="row mt-8">
+        <button id="btnCopyLoraCode" class="btn-emerald grow">📋 Copy Colab LoRA Cell</button>
+      </div>
+    </div>
+  </div>
+
+  
+  <div id="cloudModelsModal" class="modal-backdrop">
+    <div class="modal-sheet">
+      <div class="card-title">
+        <span>Cloud API Models</span>
+        <button class="btn-sm" onclick="closeModal('cloudModelsModal')">✕</button>
+      </div>
+      <p class="muted">Paste an API key for a preset, or add any REST / OpenAI-compatible endpoint. Keys are stored only on this phone.</p>
+      <div id="cloudModelsList"></div>
+      <div class="card-title mt-8"><span id="cloudEditTitle">Add / Edit Cloud Model</span></div>
+      <div class="mb-8">
+        <label for="cloudName">Display Name</label>
+        <input id="cloudName" type="text" placeholder="Wan 3.0 Video (fal.ai)" />
+      </div>
+      <div class="grid-2 mb-8">
+        <div>
+          <label for="cloudProvider">Provider</label>
+          <select id="cloudProvider">
+            <option value="fal">fal.ai queue</option>
+            <option value="dashscope">Alibaba DashScope</option>
+            <option value="custom">Custom REST / OpenAI-compatible</option>
+          </select>
+        </div>
+        <div>
+          <label for="cloudType">Output Type</label>
+          <select id="cloudType">
+            <option value="video">Video</option>
+            <option value="image">Image</option>
+          </select>
+        </div>
+      </div>
+      <div class="mb-8">
+        <label for="cloudBaseUrl">Base URL / Text-to-Video Endpoint</label>
+        <input id="cloudBaseUrl" type="url" placeholder="https://..." />
+      </div>
+      <div class="mb-8">
+        <label for="cloudI2vUrl">Image-to-Video Endpoint (optional)</label>
+        <input id="cloudI2vUrl" type="url" placeholder="https://..." />
+      </div>
+      <div class="grid-2 mb-8">
+        <div>
+          <label for="cloudModelId">Model ID</label>
+          <input id="cloudModelId" type="text" placeholder="wan3.0-video" />
+        </div>
+        <div>
+          <label for="cloudAuthScheme">Auth Header</label>
+          <select id="cloudAuthScheme">
+            <option value="Key">Authorization: Key &lt;key&gt;</option>
+            <option value="Bearer">Authorization: Bearer &lt;key&gt;</option>
+          </select>
+        </div>
+      </div>
+      <div class="mb-8">
+        <label for="cloudApiKey">API Key</label>
+        <input id="cloudApiKey" type="password" placeholder="Paste API key" autocomplete="off" />
+      </div>
+      <div class="mb-8">
+        <label for="cloudTemplate">Custom JSON Payload Template</label>
+        <textarea id="cloudTemplate" style="min-height:110px;font-family:ui-monospace,monospace;font-size:11px;" placeholder='{"prompt":"{{prompt}}","duration":{{duration}}}'></textarea>
+        <div class="muted">Placeholders: {{prompt}} {{negative_prompt}} {{duration}} {{resolution}} {{width}} {{height}} {{audio}} {{image}} {{seed}} {{model}}</div>
+      </div>
+      <div class="row">
+        <button id="btnSaveCloudModel" class="btn-emerald grow">💾 Save Cloud Model</button>
+        <button id="btnNewCloudModel" class="btn-sm">New</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+  
+  <div id="storyboardModal" class="modal-backdrop">
+    <div class="modal-sheet">
+      <div class="card-title">
+        <span>🎬 Storyboard Timeline (Multi-Scene + Server MP4 Stitch)</span>
+        <button class="btn-sm" onclick="closeModal('storyboardModal')">✕</button>
+      </div>
+      <p class="muted">Build multi-scene videos. Each scene automatically chains from the previous scene's last frame and stitches into one MP4 on Colab.</p>
+      <div id="storyboardList"></div>
+      <div class="grid-2 mt-8 mb-8">
+        <button id="btnAddScene" class="btn-primary">+ Add Scene</button>
+        <button id="btnRunStoryboard" class="btn-emerald">▶ Run Full Storyboard</button>
+      </div>
+      <div id="sbStatus" class="muted mb-8"></div>
+      <div id="sbMovieWrap" class="hidden">
+        <video id="sbMoviePlayer" class="output-media" controls playsinline></video>
+        <button id="btnSaveSbMovie" class="btn-emerald" style="width:100%;">💾 Save Full Movie to Phone</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="v2.js"></script>
+  <script src="v3.js"></script>
+  <script src="v31.js"></script>
+  <script src="v4.js"></script>
+</body>
+</html>
